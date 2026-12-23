@@ -22,4 +22,7 @@ const seguranca = (): Plugin => ({
   ],
 });
 
-export default defineConfig({ plugins: [react(), seguranca()], base: './' });
+// As telas chamam /api no próprio endereço. Aqui o Vite repassa pro servidor da máquina.
+const proxy = { '/api': 'http://127.0.0.1:8090' };
+
+export default defineConfig({ plugins: [react(), seguranca()], base: './', server: { proxy }, preview: { proxy } });

@@ -2,7 +2,7 @@ import { CalendarPlus, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useMemo, useState, type DragEvent, type MouseEvent } from 'react';
 import { acoes, useLoja } from '../dados/loja';
 import { Abas, Capa, Topo, useMesa } from '../pecas';
-import { aSeguir, diaPorExtenso, diaSemana, diasNoMes, dinheiro, doisDig, hoje, MESES, mudaMes, paraData, plural, primeiroNome, quando, relogio, SEMANA, somaDias } from '../regras';
+import { aSeguir, diaPorExtenso, diaSemana, diasNoMes, dinheiro, doisDig, expediente, hoje, MESES, mudaMes, paraData, plural, primeiroNome, quando, relogio, SEMANA, somaDias } from '../regras';
 import { useAgora } from './Hoje';
 
 const PX = 1.3; // altura de um minuto
@@ -20,12 +20,13 @@ export function Agenda() {
   const ativas = base.horas.filter(h => h.status !== 'cancelado');
   const doDia = ativas.filter(h => h.dia === dia);
   const profs = base.profs.filter(p => quem === 'todos' || p.id === quem);
-  const horas = Array.from({ length: Math.floor((base.fecha - base.abre) / 60) + 1 }, (_, i) => base.abre + i * 60);
-  const altura = (base.fecha - base.abre) * PX;
+  const { abre, fecha } = expediente(base, doDia);
+  const horas = Array.from({ length: Math.floor((fecha - abre) / 60) + 1 }, (_, i) => abre + i * 60);
+  const altura = (fecha - abre) * PX;
 
   const minutoDe = (e: MouseEvent | DragEvent, folga = 0) => {
     const r = e.currentTarget.getBoundingClientRect();
-    return Math.max(base.abre, base.abre + Math.round((e.clientY - r.top - folga) / PX / 15) * 15);
+    return Math.max(base.abre, abre + Math.round((e.clientY - r.top - folga) / PX / 15) * 15);
   };
   function soltar(e: DragEvent, profId: string) {
     e.preventDefault();
@@ -35,8 +36,7 @@ export function Agenda() {
     if (!h) return;
     const ini = Math.min(minutoDe(e, Number(folga)), base.fecha - h.min);
     if (ini === h.ini && profId === h.profId) return;
-    const erro = acoes.salvarHora({ ...h, profId, ini }, `Mudou para ${relogio(ini)}`);
-    if (erro) acoes.avisar('Já tem alguém nesse horário.');
+    void acoes.tenta(acoes.salvarHora({ ...h, profId, ini }, `Mudou para ${relogio(ini)}`));
   }
 
   // o destaque: a próxima pessoa e quem vem depois dela
@@ -49,7 +49,7 @@ export function Agenda() {
   const vazios = diaSemana(`${mes}-01`);
   const diasDoMes = Array.from({ length: diasNoMes(mes) }, (_, k) => `${mes}-${doisDig(k + 1)}`);
   const conta = useMemo(() => { const m = new Map<string, number>(); for (const h of base.horas) if (h.status !== 'cancelado') m.set(h.dia, (m.get(h.dia) ?? 0) + 1); return m; }, [base.horas]);
-  const abre = (d: string) => base.profs.some(p => p.dias.includes(diaSemana(d)));
+  const atende = (d: string) => base.profs.some(p => p.dias.includes(diaSemana(d)));
   const vaiMes = (n: number) => { const m = mudaMes(mes, n); setDia(`${m}-${doisDig(Math.min(Number(dia.slice(8)), diasNoMes(m)))}`); };
 
   return (
@@ -68,7 +68,7 @@ export function Agenda() {
           <section className="cartao calendario">
             <header><button className="icone" aria-label="Mês anterior" onClick={() => vaiMes(-1)}><ChevronLeft /></button><h2>{MESES[Number(mes.slice(5)) - 1]} {mes.slice(0, 4)}</h2><button className="icone" aria-label="Próximo mês" onClick={() => vaiMes(1)}><ChevronRight /></button></header>
             <div className="cal-dias">{SEMANA.map(s => <span key={s}>{s}</span>)}{Array.from({ length: vazios }, (_, k) => <i key={k} />)}
-              {diasDoMes.map(d => <button key={d} aria-pressed={d === dia} aria-label={`${Number(d.slice(8))} de ${MESES[Number(d.slice(5, 7)) - 1]}, ${plural(conta.get(d) ?? 0, 'horário', 'horários')}`} className={`${d === hoje() ? 'e-hoje' : ''}${abre(d) ? '' : ' fechado'}`} onClick={() => setDia(d)}><b>{Number(d.slice(8))}</b><small>{conta.get(d) ?? ''}</small></button>)}</div>
+              {diasDoMes.map(d => <button key={d} aria-pressed={d === dia} aria-label={`${Number(d.slice(8))} de ${MESES[Number(d.slice(5, 7)) - 1]}, ${plural(conta.get(d) ?? 0, 'horário', 'horários')}`} className={`${d === hoje() ? 'e-hoje' : ''}${atende(d) ? '' : ' fechado'}`} onClick={() => setDia(d)}><b>{Number(d.slice(8))}</b><small>{conta.get(d) ?? ''}</small></button>)}</div>
           </section>
         </div>
       <section className="cartao grade" style={{ ['--cols' as string]: profs.length }}>
@@ -78,13 +78,13 @@ export function Agenda() {
         </div>
         <div className="semana">{semana.map(d => (
           <button key={d} className={`dia-sem${d === hoje() ? ' e-hoje' : ''}`} aria-pressed={d === dia} onClick={() => setDia(d)}>
-            <span>{SEMANA[diaSemana(d)]}</span><strong>{paraData(d).getDate()}</strong><small>{conta.get(d) || (abre(d) ? 'livre' : 'fechado')}</small>
+            <span>{SEMANA[diaSemana(d)]}</span><strong>{paraData(d).getDate()}</strong><small>{conta.get(d) || (atende(d) ? 'livre' : 'fechado')}</small>
           </button>
         ))}</div>
         <div className="grade-rola">
         <div className="grade-topo"><span />{profs.map(p => <div key={p.id}><strong>{p.nome}</strong><span>{p.dias.includes(diaSemana(dia)) ? plural(doDia.filter(h => h.profId === p.id).length, 'horário', 'horários') : 'Folga'}</span></div>)}</div>
         <div className="grade-corpo" style={{ height: altura }}>
-          <div className="grade-horas" aria-hidden>{horas.slice(0, -1).map(m => <span key={m} style={{ top: (m - base.abre) * PX }}>{relogio(m)}</span>)}</div>
+          <div className="grade-horas" aria-hidden>{horas.slice(0, -1).map(m => <span key={m} style={{ top: (m - abre) * PX }}>{relogio(m)}</span>)}</div>
           {profs.map(p => {
             const folga = !p.dias.includes(diaSemana(dia));
             return (
@@ -96,14 +96,14 @@ export function Agenda() {
                   const c = base.clientes.find(x => x.id === h.clienteId);
                   const movel = h.status === 'marcado';
                   return (
-                    <button key={h.id} className={`hora b-${h.status}${h.min < 35 ? ' curta' : ''}${h.min < 25 ? ' minima' : ''}${h.status === 'faltou' && doDia.some(o => o.id !== h.id && o.profId === h.profId && o.status !== 'faltou' && o.ini < h.ini + h.min && h.ini < o.ini + o.min) ? ' de-lado' : ''}`} draggable={movel} style={{ top: (h.ini - base.abre) * PX + 1, height: h.min * PX - 3 }}
+                    <button key={h.id} className={`hora b-${h.status}${h.min < 35 ? ' curta' : ''}${h.min < 25 ? ' minima' : ''}${h.status === 'faltou' && doDia.some(o => o.id !== h.id && o.profId === h.profId && o.status !== 'faltou' && o.ini < h.ini + h.min && h.ini < o.ini + o.min) ? ' de-lado' : ''}`} draggable={movel} style={{ top: (h.ini - abre) * PX + 1, height: h.min * PX - 3 }}
                       onDragStart={e => e.dataTransfer.setData('text/plain', `${h.id}|${Math.round(e.clientY - e.currentTarget.getBoundingClientRect().top)}`)} onDragEnd={() => setMira(undefined)}
                       onClick={() => verHora(h.id)}>
                       <strong>{relogio(h.ini)} {c?.nome}</strong><span>{base.servicos.find(s => s.id === h.servicoId)?.nome}{h.status === 'faltou' ? '. Faltou' : h.status === 'chegou' ? '. Já chegou' : ''}</span>
                     </button>
                   );
                 })}
-                {dia === hoje() && agora > base.abre && agora < base.fecha && <b className="agora" style={{ top: (agora - base.abre) * PX }} />}
+                {dia === hoje() && agora > abre && agora < fecha && <b className="agora" style={{ top: (agora - abre) * PX }} />}
               </div>
             );
           })}

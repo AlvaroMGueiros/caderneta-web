@@ -44,6 +44,8 @@ export interface Hora {
   pag?: Pagamento;
   /** marcado pela página pública */
   peloLink?: boolean;
+  /** a comissão combinada quando o atendimento foi concluído */
+  comissao?: number;
 }
 
 export interface Gasto {
@@ -55,6 +57,8 @@ export interface Gasto {
 
 export interface Base {
   negocio: string;
+  /** endereço da página de marcação, só em conta de verdade */
+  link?: string;
   abre: number;
   fecha: number;
   servicos: Servico[];

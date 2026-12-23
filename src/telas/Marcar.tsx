@@ -3,12 +3,16 @@ import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNod
 import { Falha, textoDaFalha } from '../dados/api';
 import { acoes, useLoja } from '../dados/loja';
 import type { Fonte, Marcado, PaginaPublica, Vagas } from '../dados/pagina';
+import type { Ramo } from '../dados/ramos';
 import { RAMOS } from '../dados/ramos';
-import { Campo, Erro, Marca, useCor, useEnvio } from '../pecas';
+import { Campo, DENTRO, Erro, Logo, Marca, useCor, useEnvio } from '../pecas';
 import { baixa, convite, diaCurto, diaSemana, dinheiro, duracao, formataTel, hoje, paraData, primeiroNome, quando, relogio, SEMANA, soDigitos } from '../regras';
 
+/** O que já veio escolhido do site do negócio. */
+export interface Inicio { servicoId?: string; profId?: string; dia?: string; ini?: number }
+
 /** O que a pessoa de fora vê quando abre o link do negócio. */
-export function Marcar({ fonte }: { fonte: Fonte }) {
+export function Marcar({ fonte, inicio }: { fonte: Fonte; inicio?: Inicio }) {
   const { modo } = useLoja();
   const [pagina, setPagina] = useState<PaginaPublica>();
   const [falha, setFalha] = useState<Falha>();
@@ -21,40 +25,43 @@ export function Marcar({ fonte }: { fonte: Fonte }) {
   useEffect(() => () => { void acoes.atualizar(); }, []);
   useEffect(() => { document.title = pagina ? `Marcar horário | ${pagina.negocio}` : 'Marcar horário'; }, [pagina]);
 
-  const volta = (modo === 'conta' || modo === 'exemplo') && <a className="texto volta-painel" href="#/pagina"><ArrowLeft />Voltar pro painel</a>;
+  const volta = !DENTRO && (modo === 'conta' || modo === 'exemplo') && <a className="texto volta-painel" href="#/pagina"><ArrowLeft />Voltar pro painel</a>;
   if (falha) return (
     <main className="pub-falha"><h1>{falha.codigo === 404 ? 'Essa página não existe' : 'Não deu pra abrir'}</h1>
       <p>{falha.codigo === 404 ? 'Confira o link com quem te mandou. Pode ter faltado um pedaço.' : falha.message}</p>
       {falha.codigo !== 404 && <button className="botao" onClick={abre}>Tentar de novo</button>}{volta}</main>
   );
   if (!pagina) return <p className="abrindo" role="status">Abrindo</p>;
-  return <Pedido pagina={pagina} fonte={fonte} volta={volta} />;
+  return <Pedido pagina={pagina} fonte={fonte} volta={volta} inicio={inicio} />;
 }
 
 const Linha = ({ t, children, largo = false }: { t: string; children?: ReactNode; largo?: boolean }) => <div className={largo ? 'largo' : ''}><dt>{t}</dt><dd key={String(!!children)}>{children || <span className="so-leitor">a escolher</span>}</dd></div>;
 
 /** O cartãozinho de horário que se leva pra casa. Vai se preenchendo conforme a pessoa escolhe. */
-function Cartao({ pagina, dia, ini, servico, preco, com, nome }: { pagina: PaginaPublica; dia?: string; ini?: number; servico?: string; preco?: number; com?: string; nome?: string }) {
+function Cartao({ pagina, rosto, dia, ini, servico, preco, com, nome }: { pagina: PaginaPublica; rosto: Ramo; dia?: string; ini?: number; servico?: string; preco?: number; com?: string; nome?: string }) {
   return (
     <section className="cartao-hora" aria-label="Seu horário">
-      <header><Marca ramo={pagina.ramo} /><strong>{pagina.negocio}</strong></header>
+      <header><Marca ramo={rosto.marca ?? rosto.id} /><strong>{pagina.negocio}</strong></header>
       <dl className="quando"><Linha t="Dia">{dia && quando(dia)}</Linha><Linha t="Hora">{ini !== undefined && relogio(ini)}</Linha></dl>
-      <dl><Linha t={RAMOS[pagina.ramo].p.servico.replace(/^./, x => x.toUpperCase())}>{servico}</Linha><Linha t="Valor">{preco !== undefined && dinheiro(preco)}</Linha><Linha t="Com">{com}</Linha><Linha t="Nome">{nome}</Linha></dl>
+      <dl><Linha t={rosto.p.servico.replace(/^./, x => x.toUpperCase())}>{servico}</Linha><Linha t="Valor">{preco !== undefined && dinheiro(preco)}</Linha><Linha t="Com">{com}</Linha><Linha t="Nome">{nome}</Linha></dl>
     </section>
   );
 }
 
 const TURNOS: [string, number, number][] = [['Manhã', 0, 720], ['Tarde', 720, 1080], ['Noite', 1080, 1441]];
 
-function Pedido({ pagina, fonte, volta }: { pagina: PaginaPublica; fonte: Fonte; volta: ReactNode }) {
-  const p = RAMOS[pagina.ramo].p;
-  useCor(pagina.ramo);
-  const [passo, setPasso] = useState<'servico' | 'hora' | 'dados'>('servico');
-  const [servicoId, setServico] = useState('');
-  const [quem, setQuem] = useState('');
+function Pedido({ pagina, fonte, volta, inicio = {} }: { pagina: PaginaPublica; fonte: Fonte; volta: ReactNode; inicio?: Inicio }) {
+  const rosto = pagina.rosto ?? RAMOS[pagina.ramo];
+  const p = rosto.p;
+  useCor(rosto);
+  const veio = pagina.servicos.some(s => s.id === inicio.servicoId) ? inicio.servicoId! : '';
+  const horaVinda = veio && inicio.dia && inicio.ini ? { dia: inicio.dia, ini: inicio.ini } : undefined;
+  const [passo, setPasso] = useState<'servico' | 'hora' | 'dados'>(horaVinda ? 'dados' : veio ? 'hora' : 'servico');
+  const [servicoId, setServico] = useState(veio);
+  const [quem, setQuem] = useState(inicio.profId ?? '');
   const [dias, setDias] = useState<Vagas[]>();
   const [diaVisto, setDiaVisto] = useState('');
-  const [hora, setHora] = useState<{ dia: string; ini: number }>();
+  const [hora, setHora] = useState<{ dia: string; ini: number } | undefined>(horaVinda);
   const [nome, setNome] = useState('');
   const [tel, setTel] = useState('');
   const [extra, setExtra] = useState('');
@@ -111,9 +118,9 @@ function Pedido({ pagina, fonte, volta }: { pagina: PaginaPublica; fonte: Fonte;
   return (
     <div className={`pub em-${pronto ? 'pronto' : passo}`}>
       <aside className="capa">
-        <i className="pub-marca" aria-hidden><Marca ramo={pagina.ramo} /></i>
+        <i className="pub-marca" aria-hidden><Marca ramo={rosto.marca ?? rosto.id} /></i>
         <h1>{pagina.negocio}</h1>
-        {!semAgenda && <Cartao pagina={pagina} dia={pronto?.dia ?? hora?.dia} ini={pronto?.ini ?? hora?.ini} servico={pronto?.servico ?? servico?.nome} preco={servico?.preco}
+        {!semAgenda && <Cartao pagina={pagina} rosto={rosto} dia={pronto?.dia ?? hora?.dia} ini={pronto?.ini ?? hora?.ini} servico={pronto?.servico ?? servico?.nome} preco={servico?.preco}
           com={pronto ? primeiroNome(pronto.prof) : servico && (com ? primeiroNome(com) : 'Quem estiver livre')} nome={passo === 'dados' ? primeiroNome(nome.trim()) : undefined} />}
       </aside>
       <main>
@@ -145,7 +152,7 @@ function Pedido({ pagina, fonte, volta }: { pagina: PaginaPublica; fonte: Fonte;
                 <Erro e={envio} /><button className="botao cheio" disabled={envio.enviando}>Confirmar horário</button></form>
             )}
         </div>
-        {volta}
+        <footer className="pub-pe">{volta}<span className="pub-feito">Agenda por <Logo /></span></footer>
       </main>
     </div>
   );

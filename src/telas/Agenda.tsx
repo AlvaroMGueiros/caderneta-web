@@ -1,5 +1,5 @@
 import { CalendarPlus, ChevronLeft, ChevronRight } from 'lucide-react';
-import { useMemo, useState, type DragEvent, type MouseEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type DragEvent, type MouseEvent } from 'react';
 import { acoes, useLoja } from '../dados/loja';
 import { Abas, Capa, Topo, useMesa } from '../pecas';
 import { aSeguir, diaPorExtenso, diaSemana, diasNoMes, dinheiro, doisDig, expediente, hoje, MESES, mudaMes, paraData, plural, primeiroNome, quando, relogio, SEMANA, somaDias } from '../regras';
@@ -7,10 +7,21 @@ import { useAgora } from './Hoje';
 
 const PX = 1.3; // altura de um minuto
 
-export function Agenda() {
+/** Aberta por um aviso, já vem no dia certo e mostra qual horário é o novo. */
+export function Agenda({ inicial, nova }: { inicial?: string; nova?: string }) {
   const { base } = useLoja();
   const { marcar, verHora } = useMesa();
-  const [dia, setDia] = useState(hoje);
+  const [dia, setDia] = useState(() => (inicial && /^\d{4}-\d\d-\d\d$/.test(inicial) ? inicial : hoje()));
+  const achada = useRef<HTMLButtonElement>(null);
+  // scrollIntoView rolaria também a página que mostra a agenda dentro de um quadro
+  useEffect(() => {
+    const el = achada.current;
+    if (!el) return;
+    const r = el.getBoundingClientRect();
+    scrollBy({ top: r.top - (innerHeight - r.height) / 2 });
+    const grade = el.closest('.grade-rola');
+    if (grade) grade.scrollLeft += r.left - grade.getBoundingClientRect().left - 60;
+  }, []);
   const [quem, setQuem] = useState('todos');
   const [mira, setMira] = useState<{ prof: string; ini: number }>();
   const agora = useAgora();
@@ -96,7 +107,7 @@ export function Agenda() {
                   const c = base.clientes.find(x => x.id === h.clienteId);
                   const movel = h.status === 'marcado';
                   return (
-                    <button key={h.id} className={`hora b-${h.status}${h.min < 35 ? ' curta' : ''}${h.min < 25 ? ' minima' : ''}${h.status === 'faltou' && doDia.some(o => o.id !== h.id && o.profId === h.profId && o.status !== 'faltou' && o.ini < h.ini + h.min && h.ini < o.ini + o.min) ? ' de-lado' : ''}`} draggable={movel} style={{ top: (h.ini - abre) * PX + 1, height: h.min * PX - 3 }}
+                    <button key={h.id} ref={h.id === nova ? achada : undefined} className={`hora b-${h.status}${h.id === nova ? ' nova' : ''}${h.min < 35 ? ' curta' : ''}${h.min < 25 ? ' minima' : ''}${h.status === 'faltou' && doDia.some(o => o.id !== h.id && o.profId === h.profId && o.status !== 'faltou' && o.ini < h.ini + h.min && h.ini < o.ini + o.min) ? ' de-lado' : ''}`} draggable={movel} style={{ top: (h.ini - abre) * PX + 1, height: h.min * PX - 3 }}
                       onDragStart={e => e.dataTransfer.setData('text/plain', `${h.id}|${Math.round(e.clientY - e.currentTarget.getBoundingClientRect().top)}`)} onDragEnd={() => setMira(undefined)}
                       onClick={() => verHora(h.id)}>
                       <strong>{relogio(h.ini)} {c?.nome}</strong><span>{base.servicos.find(s => s.id === h.servicoId)?.nome}{h.status === 'faltou' ? '. Faltou' : h.status === 'chegou' ? '. Já chegou' : ''}</span>

@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 5200",
     "build": "tsc --noEmit && vite build",
+    "build:vitrine": "tsc --noEmit && vite build --mode vitrine",
     "preview": "vite preview --host 127.0.0.1 --port 5200",
     "test": "vitest run"
   },

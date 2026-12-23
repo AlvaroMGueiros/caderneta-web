@@ -1,4 +1,4 @@
-import { defineConfig, type Plugin } from 'vite';
+import { defineConfig, type BuildEnvironmentOptions, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 
 // Só entra na versão publicada: em desenvolvimento o Vite precisa de script solto na página.
@@ -25,4 +25,15 @@ const seguranca = (): Plugin => ({
 // As telas chamam /api no próprio endereço. Aqui o Vite repassa pro servidor da máquina.
 const proxy = { '/api': 'http://127.0.0.1:8090' };
 
-export default defineConfig({ plugins: [react(), seguranca()], base: './', server: { proxy }, preview: { proxy } });
+/** `--mode vitrine`: só o exemplo, sem servidor, mais a ponte que os sites de demonstração usam. */
+const vitrine: BuildEnvironmentOptions = {
+  outDir: 'dist-vitrine',
+  rolldownOptions: {
+    input: { index: 'index.html', ponte: 'src/ponte.ts' },
+    output: { entryFileNames: c => (c.name === 'ponte' ? 'ponte.js' : 'assets/[name]-[hash].js') },
+  },
+};
+
+export default defineConfig(({ mode }) => ({
+  plugins: [react(), seguranca()], base: './', server: { proxy }, preview: { proxy }, build: mode === 'vitrine' ? vitrine : {},
+}));

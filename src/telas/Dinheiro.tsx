@@ -1,7 +1,6 @@
 import { CalendarCheck, ChevronLeft, ChevronRight, Download, Flame, HandCoins, Plus, Trash2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { acoes, useLoja } from '../dados/loja';
-import { RAMOS } from '../dados/ramos';
 import { Abas, Cab, Campo, Capa, Gaveta, Salvar, Topo, useEnvio, useMesa } from '../pecas';
 import { baixa, contasDoMes, deReais, diaCurto, diaSemana, diasNoMes, dinheiro, doisDig, hoje, MESES, mudaMes, plural, relogio, SEMANA } from '../regras';
 
@@ -28,9 +27,9 @@ function FormGasto({ aoFechar }: { aoFechar: () => void }) {
 }
 
 export function Dinheiro() {
-  const { base, ramoId } = useLoja();
+  const { base, ramo } = useLoja();
   const { verHora } = useMesa();
-  const p = RAMOS[ramoId].p;
+  const p = ramo.p;
   const dia0 = hoje();
   const atual = dia0.slice(0, 7);
   const [mes, setMes] = useState(atual);

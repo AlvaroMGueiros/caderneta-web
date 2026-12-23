@@ -1,11 +1,11 @@
-import { CalendarDays, ChevronsUpDown, ClipboardList, Ellipsis, Globe, LayoutGrid, Search, UserRound, UsersRound, Wallet } from 'lucide-react';
+import { CalendarDays, ChevronsUpDown, ClipboardList, Ellipsis, Globe, LayoutGrid, Search, UserRound, UsersRound, Wallet, type LucideIcon } from 'lucide-react';
 import { StrictMode, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { createRoot } from 'react-dom/client';
 import { acoes, useLoja } from './dados/loja';
-import { LISTA_RAMOS, RAMOS } from './dados/ramos';
+import { ehExemplo, EXEMPLOS, SO_VITRINE } from './dados/vitrine';
 import { doExemplo, doServidor } from './dados/pagina';
-import { Gaveta, ir, Marca, Mesa, useCor, useRota, type Rascunho } from './pecas';
-import { hoje, minutoAgora, semAcento, semBaixa, soDigitos } from './regras';
+import { Gaveta, ir, Logo, Marca, Mesa, troca, useCor, useRota, type Rascunho } from './pecas';
+import { aSeguir, hoje, minutoAgora, semAcento, semBaixa, soDigitos } from './regras';
 import { Agenda } from './telas/Agenda';
 import { Clientes, Ficha } from './telas/Clientes';
 import { Comeco } from './telas/Comeco';
@@ -15,6 +15,7 @@ import { Hoje } from './telas/Hoje';
 import { FormHora, VerHora } from './telas/Horario';
 import { Marcar } from './telas/Marcar';
 import { Equipe, Pagina, Servicos } from './telas/Negocio';
+import { Vagas } from './telas/Vagas';
 import './estilo.css';
 
 function Busca({ telas, aoFechar }: { telas: { r: string; t: string }[]; aoFechar: () => void }) {
@@ -41,9 +42,9 @@ function Busca({ telas, aoFechar }: { telas: { r: string; t: string }[]; aoFecha
 }
 
 function Painel() {
-  const { modo, ramoId, base, aviso } = useLoja();
-  const ramo = RAMOS[ramoId];
-  const { tela, arg } = useRota();
+  const { modo, chave, ramo, base, aviso } = useLoja();
+  const marca = ramo.marca ?? ramo.id;
+  const { tela, arg, resto } = useRota();
   const [hora, setHora] = useState<string>();
   const [rasc, setRasc] = useState<Rascunho>();
   const [busca, setBusca] = useState(false);
@@ -51,9 +52,10 @@ function Painel() {
   const pronto = base.servicos.length > 0 && base.profs.length > 0;
   // sem serviço ou sem equipe, marcar leva pros primeiros passos
   const mesa = useMemo(() => ({ marcar: (r: Rascunho = {}) => (pronto ? setRasc(r) : ir('hoje')), verHora: setHora }), [pronto]);
-  useCor(ramoId);
+  useCor(ramo);
 
-  useEffect(() => { window.scrollTo(0, 0); }, [tela, arg]);
+  // quem chega com um horário apontado já vai pro lugar certo sozinho
+  useEffect(() => { if (tela !== 'agenda' || !resto[0]) window.scrollTo(0, 0); }, [tela, arg]);
   useEffect(() => {
     const f = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setBusca(true); } };
     window.addEventListener('keydown', f);
@@ -65,37 +67,38 @@ function Painel() {
     return () => clearTimeout(t);
   }, [aviso]);
 
-
   const pend = semBaixa(base.horas, hoje(), minutoAgora()).length;
-  const telas = [
-    { r: 'hoje', t: 'Hoje', I: LayoutGrid, n: pend }, { r: 'agenda', t: 'Agenda', I: CalendarDays }, { r: 'clientes', t: ramo.p.Clientes, I: UsersRound }, { r: 'dinheiro', t: 'Dinheiro', I: Wallet },
+  const falta = aSeguir(base.horas, hoje(), minutoAgora()).filter(h => h.dia === hoje()).length;
+  const telas: { r: string; t: string; I: LucideIcon; n?: number; falta?: number }[] = [
+    { r: 'hoje', t: 'Hoje', I: LayoutGrid, n: pend }, { r: 'agenda', t: 'Agenda', I: CalendarDays, falta }, { r: 'clientes', t: ramo.p.Clientes, I: UsersRound }, { r: 'dinheiro', t: 'Dinheiro', I: Wallet },
     { r: 'servicos', t: ramo.p.Servicos, I: ClipboardList }, { r: 'equipe', t: 'Equipe', I: UserRound }, { r: 'pagina', t: 'Página de marcação', I: Globe },
   ];
 
-  const avisoEl = <div className="aviso-area" role="status">{aviso && <div className="aviso" key={aviso.n}><span>{aviso.texto}</span>{aviso.desfaz && <button onClick={acoes.desfazer}>Desfazer</button>}</div>}</div>;
-  const negocio = (sub: boolean) => <button className="negocio" title={modo === 'conta' ? 'Sua conta' : 'Trocar de ramo'} onClick={() => setMenu('negocio')}><i className="selo-ramo" aria-hidden><Marca ramo={ramoId} /></i><span><strong>{base.negocio}</strong>{sub && <small>{ramo.nome}</small>}</span><ChevronsUpDown /></button>;
+  const avisoEl = <div className="aviso-area" role="status">{aviso && <div className="aviso" key={aviso.n}><span>{aviso.texto}</span>{aviso.desfaz && <button onClick={acoes.desfazer}>Desfazer</button>}{aviso.ver && <button onClick={() => { ir(aviso.ver!); acoes.fecharAviso(aviso.n); }}>Ver na agenda</button>}</div>}</div>;
+  const negocio = (sub: boolean) => <button className="negocio" title={modo === 'conta' ? 'Sua conta' : 'Trocar de ramo'} onClick={() => setMenu('negocio')}><i className="selo-ramo" aria-hidden><Marca ramo={marca} /></i><span><strong>{base.negocio}</strong>{sub && <small>{ramo.nome}</small>}</span><ChevronsUpDown /></button>;
 
-  const link = (t: (typeof telas)[number]) => <a key={t.r} href={`#/${t.r}`} aria-current={tela === t.r ? 'page' : undefined} onClick={() => setMenu(undefined)}><t.I /><span>{t.t}</span>{!!t.n && <b title="Horários em aberto">{t.n}</b>}</a>;
+  const link = (t: (typeof telas)[number]) => <a key={t.r} href={`#/${t.r}`} aria-current={tela === t.r ? 'page' : undefined} onClick={() => setMenu(undefined)}><t.I /><span>{t.t}</span>{t.n ? <b title="Horários em aberto">{t.n}</b> : !!t.falta && <small title="Ainda vêm hoje">{t.falta}</small>}</a>;
 
   return (
     <Mesa.Provider value={mesa}>
-      <div className="mesa" key={ramoId}>
+      <div className="mesa" key={chave}>
         <aside className="lado">
           {negocio(true)}
           <nav aria-label="Principal">{telas.slice(0, 1).map(link)}<p>Dia a dia</p>{telas.slice(1, 4).map(link)}<p>Negócio</p>{telas.slice(4).map(link)}</nav>
-          {modo === 'exemplo' && <div className="versao"><p>Dados de exemplo</p><button className="texto" onClick={criarConta}>Criar minha conta</button></div>}
+          {pronto && <Vagas />}
+          <div className="lado-pe"><Logo />{modo === 'exemplo' && (SO_VITRINE ? <span>Exemplo</span> : <button className="texto" onClick={criarConta}>Criar conta</button>)}</div>
         </aside>
         <main className="folha">
           <div className="faixa"><button className="abre-busca" onClick={() => setBusca(true)}><Search /><span>Buscar</span></button><a className="abre-busca" href={base.link ? `#/marcar/${base.link}` : '#/marcar'}><Globe /><span>Ver página do cliente</span></a></div>
           <div className="topo-movel">{negocio(false)}<button className="icone" aria-label="Buscar" onClick={() => setBusca(true)}><Search /></button></div>
           <div className="conteudo">
-            {!pronto && ['hoje', 'agenda'].includes(tela) ? <Comeco /> : tela === 'agenda' ? <Agenda /> : tela === 'clientes' ? (arg && arg !== 'sumidos' ? <Ficha key={arg} id={arg} /> : <Clientes key={arg} inicial={arg} />) : tela === 'dinheiro' ? <Dinheiro /> : tela === 'servicos' ? <Servicos /> : tela === 'equipe' ? <Equipe /> : tela === 'pagina' ? <Pagina /> : <Hoje />}
+            {!pronto && ['hoje', 'agenda'].includes(tela) ? <Comeco /> : tela === 'agenda' ? <Agenda key={`${arg}${resto[0]}`} inicial={arg} nova={resto[0]} /> : tela === 'clientes' ? (arg && arg !== 'sumidos' ? <Ficha key={arg} id={arg} /> : <Clientes key={arg} inicial={arg} />) : tela === 'dinheiro' ? <Dinheiro /> : tela === 'servicos' ? <Servicos /> : tela === 'equipe' ? <Equipe /> : tela === 'pagina' ? <Pagina /> : <Hoje />}
           </div>
         </main>
         <nav className="barra" aria-label="Principal">{telas.slice(0, 4).map(t => ({ ...t, t: t.t.split(' ')[0] })).map(link)}<button aria-current={telas.slice(4).some(t => t.r === tela) ? 'page' : undefined} onClick={() => setMenu('mais')}><Ellipsis /><span>Mais</span></button></nav>
       </div>
       {menu === 'negocio' && modo === 'conta' && <Gaveta titulo="Sua conta" aoFechar={() => setMenu(undefined)}><Conta aoFechar={() => setMenu(undefined)} /></Gaveta>}
-      {menu === 'negocio' && modo === 'exemplo' && <Gaveta titulo="Ramo do exemplo" aoFechar={() => setMenu(undefined)} rodape={<button className="botao cheio" onClick={criarConta}>Criar minha conta</button>}><p className="dica">As palavras, os serviços e a cor da capa mudam junto. Cada ramo guarda os próprios dados.</p><ul className="ramos">{LISTA_RAMOS.map(r => <li key={r.id}><button aria-pressed={r.id === ramoId} onClick={() => { acoes.ramo(r.id); setMenu(undefined); ir('hoje'); }}><i className="selo-ramo" style={{ '--capa': r.cor.capa, '--destaque': r.cor.destaque } as CSSProperties}><Marca ramo={r.id} /></i><span><strong>{r.nome}</strong><small>{r.p.Clientes}, {r.p.Servicos.toLowerCase()}</small></span></button></li>)}</ul></Gaveta>}
+      {menu === 'negocio' && modo === 'exemplo' && <Gaveta titulo="Ramo do exemplo" aoFechar={() => setMenu(undefined)} rodape={SO_VITRINE ? undefined : <button className="botao cheio" onClick={criarConta}>Criar minha conta</button>}><p className="dica">As palavras, os serviços e a cor da capa mudam junto. Cada um guarda os próprios dados.</p><ul className="ramos">{EXEMPLOS.map(([k, r]) => <li key={k}><button aria-pressed={k === chave} onClick={() => { acoes.verExemplo(k); setMenu(undefined); ir('hoje'); }}><i className="selo-ramo" style={{ '--capa': r.cor.capa, '--destaque': r.cor.destaque } as CSSProperties}><Marca ramo={r.marca ?? r.id} /></i><span><strong>{SO_VITRINE ? r.negocio : r.nome}</strong><small>{SO_VITRINE ? r.nome : `${r.p.Clientes}, ${r.p.Servicos.toLowerCase()}`}</small></span></button></li>)}</ul></Gaveta>}
       {menu === 'mais' && <Gaveta titulo="Mais" aoFechar={() => setMenu(undefined)}><nav className="mais-nav">{telas.slice(4).map(link)}</nav></Gaveta>}
       {hora && <VerHora id={hora} aoFechar={() => setHora(undefined)} />}
       {rasc && <FormHora rascunho={rasc} aoFechar={() => setRasc(undefined)} />}
@@ -109,19 +112,31 @@ const criarConta = () => { ir('criar'); acoes.sairDoExemplo(); };
 
 /** Decide o que abrir: a página de quem marca, a porta de entrada ou o painel. */
 function App() {
-  const { modo, ramoId, base } = useLoja();
-  const { tela, arg } = useRota();
+  const { modo, chave, base } = useLoja();
+  const { tela, arg, resto } = useRota();
   // quem chega pelo link do negócio não precisa de conta nem espera por ela
   const deFora = tela === 'marcar' && !!arg;
-  useEffect(() => { if (!deFora) acoes.abrir(); }, [deFora]);
-  const link = arg ?? base?.link;
-  const fonte = useMemo(() => (link ? doServidor(link) : doExemplo(ramoId)), [link, ramoId]);
+  // #/exemplo/derme abre o painel da Derme; #/exemplo/derme/marcar, a página dela
+  const amostra = tela === 'exemplo' && ehExemplo(arg) ? arg : undefined;
+  const marcando = !!amostra && resto[0] === 'marcar';
+  const destino = resto.join('/') || 'hoje';
+  useEffect(() => {
+    if (deFora) return;
+    if (!amostra) return acoes.abrir();
+    acoes.verExemplo(amostra);
+    if (!marcando) troca(destino);
+  }, [deFora, amostra, marcando, destino]);
+  const [, servicoId, dia, ini, profId] = marcando ? resto : [];
+  const link = amostra ? undefined : arg ?? base?.link;
+  const exemplo = amostra ?? chave;
+  const fonte = useMemo(() => (link ? doServidor(link) : doExemplo(exemplo)), [link, exemplo]);
 
   if (deFora) return <Marcar key={arg} fonte={fonte} />;
+  if (marcando) return modo === 'exemplo' && chave === amostra ? <Marcar key={amostra} fonte={fonte} inicio={{ servicoId, dia, ini: Number(ini) || undefined, profId }} /> : null;
   if (modo === 'abrindo') return <p className="abrindo" role="status">Abrindo</p>;
   if (modo === 'semrede') return <SemServidor />;
   if (modo === 'fora') return tela === 'criar' ? <CriarConta /> : <Entrar />;
-  return tela === 'marcar' ? <Marcar key={ramoId} fonte={fonte} /> : <Painel />;
+  return tela === 'marcar' ? <Marcar key={chave} fonte={fonte} /> : <Painel />;
 }
 
 createRoot(document.getElementById('raiz')!).render(<StrictMode><App /></StrictMode>);

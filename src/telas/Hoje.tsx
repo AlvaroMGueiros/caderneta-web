@@ -1,7 +1,6 @@
 import { CalendarPlus, CalendarRange, ChartNoAxesColumn, CircleCheck, ClockAlert, DoorOpen, Target, TrendingUp, UserRoundSearch, Wallet } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { acoes, useLoja } from '../dados/loja';
-import { RAMOS } from '../dados/ramos';
 import { Cab, Campo, Capa, Desenho, Gaveta, ir, linkZap, Marca, Salvar, Topo, useEnvio, useMesa } from '../pecas';
 import { aSeguir, contasDoMes, deReais, diaCurto, diaPorExtenso, diaSemana, diasNoMes, dinheiro, expediente, fraseDoRitmo, hoje, maisComum, mensagemDeVolta, MESES, minutoAgora, paraChamar, plural, primeiroNome, quando, relogio, resumir, SEMANA, semBaixa, somaDias } from '../regras';
 
@@ -28,9 +27,9 @@ function FormMeta({ aoFechar }: { aoFechar: () => void }) {
 }
 
 export function Hoje() {
-  const { base, ramoId } = useLoja();
+  const { base, ramo } = useLoja();
   const { marcar, verHora } = useMesa();
-  const p = RAMOS[ramoId].p;
+  const p = ramo.p;
   const dia = hoje();
   const agora = useAgora();
   const [mudaMeta, setMudaMeta] = useState(false);
@@ -100,7 +99,7 @@ export function Hoje() {
           {prox && rProx ? (
             <>
               <div className="seg-topo"><span>{prox.status === 'chegou' ? 'Já chegou' : prox.dia === dia && prox.ini <= agora ? 'Agora' : 'A seguir'}</span><span>{prox.dia === dia ? 'Hoje' : quando(prox.dia).replace(/^./, x => x.toUpperCase())}</span></div>
-              <div className="seg-meio"><Desenho ramo={ramoId} /><div>
+              <div className="seg-meio"><Desenho ramo={ramo.marca ?? ramo.id} /><div>
                 <strong className="grande">{relogio(prox.ini)}</strong>
                 <h2>{rProx.cliente.nome}{rProx.cliente.extra ? ` e ${rProx.cliente.extra}` : ''}</h2>
                 <p>{servico(prox.servicoId)} com {primeiroNome(prof(prox.profId))}</p>
@@ -108,7 +107,7 @@ export function Hoje() {
               </div></div>
               <div className="seg-pe"><span>{fila[1] ? `Depois, ${primeiroNome(porCliente.get(fila[1].clienteId)?.cliente.nome ?? '')} ${fila[1].dia === prox.dia ? '' : `${quando(fila[1].dia)} `}às ${relogio(fila[1].ini)}` : ''}</span><button className="botao na-capa" onClick={() => verHora(prox.id)}>Abrir horário</button></div>
             </>
-          ) : <div className="seg-meio"><Desenho ramo={ramoId} /><div><h2>Agenda livre</h2><p>Quando alguém marcar, o próximo horário aparece aqui.</p></div></div>}
+          ) : <div className="seg-meio"><Desenho ramo={ramo.marca ?? ramo.id} /><div><h2>Agenda livre</h2><p>Quando alguém marcar, o próximo horário aparece aqui.</p></div></div>}
         </Capa>
       </div>
 
@@ -119,7 +118,7 @@ export function Hoje() {
         </section>
         <section className="cartao"><Cab I={CircleCheck} t="Atendidos" para="agenda" />
           <strong className="grande">{feitas.length}</strong><p>{doDia.length ? `de ${doDia.length}, ${faltas ? plural(faltas, 'falta', 'faltas') : 'nenhuma falta'}` : 'Nada marcado'}</p>
-          <div className="fichas" role="img" aria-label={`${feitas.length} de ${doDia.length} atendidos`}>{doDia.slice(0, 24).map(h => <i key={h.id} className={`f-${h.id === prox?.id ? 'prox' : h.status}`}><Marca ramo={ramoId} /></i>)}</div>
+          <div className="fichas" role="img" aria-label={`${feitas.length} de ${doDia.length} atendidos`}>{doDia.slice(0, 21).map(h => <i key={h.id} className={`f-${h.id === prox?.id ? 'prox' : h.status}`}><Marca ramo={ramo.marca ?? ramo.id} /></i>)}</div>
         </section>
         <section className="cartao"><Cab I={ChartNoAxesColumn} t="Na semana" para="dinheiro" />
           <strong className="grande">{dinheiro(naSemana)}</strong><p>{difSemana === undefined ? 'desde segunda' : difSemana === 0 ? 'igual à passada, até ontem' : `${Math.abs(difSemana)}% ${difSemana > 0 ? 'acima' : 'abaixo'} da passada, até ontem`}</p>

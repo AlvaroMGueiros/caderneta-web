@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react';
 import { acoes, useLoja } from '../dados/loja';
 import { RAMOS } from '../dados/ramos';
 import { Abas, Cab, Campo, Capa, Gaveta, Salvar, Topo, useEnvio, useMesa } from '../pecas';
-import { contasDoMes, deReais, diaCurto, diaSemana, diasNoMes, dinheiro, doisDig, hoje, MESES, mudaMes, plural, relogio, SEMANA } from '../regras';
+import { baixa, contasDoMes, deReais, diaCurto, diaSemana, diasNoMes, dinheiro, doisDig, hoje, MESES, mudaMes, plural, relogio, SEMANA } from '../regras';
 
 const DIAS = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
 
@@ -89,10 +89,7 @@ export function Dinheiro() {
     const lin = [['Dia', 'Hora', 'O quê', 'Quem', 'Pagamento', 'Valor'], ...movs.map(m => [m.dia.split('-').reverse().join('/'), m.gasto ? '' : relogio(m.ini), m.t, m.q, m.pag ?? '', m.v.toFixed(2).replace('.', ',')])];
     // aspas simples na frente evitam que a planilha execute um texto que comece com = + - @
     const cel = (x: string, i: number) => `"${(i !== 5 && /^[=+\-@]/.test(x) ? `'${x}` : x).replace(/"/g, '""')}"`;
-    const url = URL.createObjectURL(new Blob(['\ufeff' + lin.map(l => l.map(cel).join(';')).join('\r\n')], { type: 'text/csv;charset=utf-8' }));
-    const a = document.createElement('a');
-    a.href = url; a.download = `dinheiro-${mes}.csv`; a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    baixa(`dinheiro-${mes}.csv`, '\ufeff' + lin.map(l => l.map(cel).join(';')).join('\r\n'), 'text/csv');
     acoes.avisar('Planilha baixada');
   }
 

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { gerarExemplo } from './dados/exemplo';
 import { LISTA_RAMOS } from './dados/ramos';
 import type { Base, Hora } from './dados/tipos';
-import { aSeguir, conflito, contasDoMes, formataTel, fraseDoRitmo, livres, mudaMes, paraChamar, resumir, semBaixa, situacaoDe, somaDias } from './regras';
+import { aSeguir, conflito, contasDoMes, convite, formataTel, fraseDoRitmo, livres, mudaMes, paraChamar, resumir, semBaixa, situacaoDe, somaDias } from './regras';
 
 const hora = (x: Partial<Hora>): Hora => ({ id: 'h', clienteId: 'c1', servicoId: 's1', profId: 'p1', dia: '2026-12-21', ini: 600, min: 60, preco: 100, status: 'feito', ...x });
 const base = (horas: Hora[]): Base => ({
@@ -11,6 +11,11 @@ const base = (horas: Hora[]): Base => ({
   profs: [{ id: 'p1', nome: 'Ana', papel: '', comissao: 0.4, dias: [1, 2, 3, 4, 5] }],
   clientes: [{ id: 'c1', nome: 'Bia', tel: '', nota: '' }],
   gastos: [{ id: 'g1', dia: '2026-12-05', desc: 'Aluguel', valor: 50 }],
+});
+
+it('convite do calendário passa da meia-noite e não deixa o nome quebrar o arquivo', () => {
+  const c = convite('Corte; barba,\nEND:VEVENT', '2026-12-31', 1410, 60, new Date('2026-12-22T12:00:00Z'));
+  expect(c).toContain('DTSTART:20261231T233000\r\nDTEND:20270101T003000\r\nSUMMARY:Corte\\; barba\\, END:VEVENT\r\n');
 });
 
 describe('agenda', () => {

@@ -50,6 +50,23 @@ export function formataTel(s: string) {
   return d.length <= corte ? `(${d.slice(0, 2)}) ${d.slice(2)}` : `(${d.slice(0, 2)}) ${d.slice(2, corte)}-${d.slice(corte)}`;
 }
 
+/** Entrega um arquivo feito aqui mesmo, sem passar por servidor. */
+export function baixa(nome: string, texto: string, tipo: string) {
+  const url = URL.createObjectURL(new Blob([texto], { type: `${tipo};charset=utf-8` }));
+  const a = document.createElement('a');
+  a.href = url; a.download = nome; a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+/** Um evento pro calendário do celular. Sem fuso de propósito: vale a hora do lugar. */
+export function convite(titulo: string, dia: string, ini: number, min: number, agora = new Date()) {
+  const quandoE = (m: number) => `${somaDias(dia, Math.floor(m / 1440)).replace(/-/g, '')}T${relogio(m % 1440).replace(':', '')}00`;
+  const carimbo = `${agora.toISOString().slice(0, 19).replace(/[-:]/g, '')}Z`;
+  const limpo = titulo.replace(/[\r\n]+/g, ' ').replace(/[\\;,]/g, x => `\\${x}`);
+  return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Caderneta//PT-BR', 'BEGIN:VEVENT', `UID:${dia}-${ini}-${carimbo}@caderneta`, `DTSTAMP:${carimbo}`,
+    `DTSTART:${quandoE(ini)}`, `DTEND:${quandoE(ini + min)}`, `SUMMARY:${limpo}`, 'END:VEVENT', 'END:VCALENDAR', ''].join('\r\n');
+}
+
 /* ---------- agenda ---------- */
 
 const ocupa = (h: Hora) => h.status !== 'cancelado' && h.status !== 'faltou';

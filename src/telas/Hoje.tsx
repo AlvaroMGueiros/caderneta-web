@@ -2,8 +2,8 @@ import { CalendarPlus, CalendarRange, ChartNoAxesColumn, CircleCheck, ClockAlert
 import { useEffect, useMemo, useState } from 'react';
 import { acoes, useLoja } from '../dados/loja';
 import { RAMOS } from '../dados/ramos';
-import { Cab, Campo, Capa, Desenho, Gaveta, ir, linkZap, Marca, Topo, useMesa } from '../pecas';
-import { aSeguir, contasDoMes, diaCurto, diaPorExtenso, diaSemana, diasNoMes, dinheiro, fraseDoRitmo, hoje, maisComum, mensagemDeVolta, MESES, minutoAgora, paraChamar, plural, primeiroNome, quando, relogio, resumir, SEMANA, semBaixa, somaDias } from '../regras';
+import { Cab, Campo, Capa, Desenho, Gaveta, ir, linkZap, Marca, Salvar, Topo, useEnvio, useMesa } from '../pecas';
+import { aSeguir, contasDoMes, deReais, diaCurto, diaPorExtenso, diaSemana, diasNoMes, dinheiro, expediente, fraseDoRitmo, hoje, maisComum, mensagemDeVolta, MESES, minutoAgora, paraChamar, plural, primeiroNome, quando, relogio, resumir, SEMANA, semBaixa, somaDias } from '../regras';
 
 export function useAgora() {
   const [m, set] = useState(minutoAgora);
@@ -14,15 +14,14 @@ export function useAgora() {
 function FormMeta({ aoFechar }: { aoFechar: () => void }) {
   const { base } = useLoja();
   const [valor, setValor] = useState(base.meta ? String(base.meta) : '');
-  const [erro, setErro] = useState('');
+  const e = useEnvio();
   function salvar() {
-    const v = Number(valor.replace(/\./g, '').replace(',', '.'));
-    if (!(v > 0)) return setErro('Escreva um valor, por exemplo 20000.');
-    acoes.meta(v);
-    aoFechar();
+    const meta = deReais(valor);
+    if (!(meta > 0)) return e.setErro('Escreva um valor, por exemplo 20000.');
+    void e.envia(async () => { await acoes.negocio({ meta }, 'Meta salva'); aoFechar(); });
   }
   return (
-    <Gaveta titulo="Meta do mês" aoFechar={aoFechar} rodape={<>{erro && <p className="erro" role="alert">{erro}</p>}<button className="botao cheio" onClick={salvar}>Salvar meta</button></>}>
+    <Gaveta titulo="Meta do mês" aoFechar={aoFechar} rodape={<Salvar e={e} ao={salvar}>Salvar meta</Salvar>}>
       <Campo rotulo="Quanto quer que entre, em reais" ajuda="Vale pra todos os meses, até você mudar"><input autoFocus inputMode="decimal" value={valor} onChange={e => setValor(e.target.value.replace(/[^\d.,]/g, ''))} /></Campo>
     </Gaveta>
   );
@@ -81,9 +80,10 @@ export function Hoje() {
   const abertos = trinta.filter(d => porDia.get(d)).length;
 
   const trabalham = base.profs.filter(x => x.dias.includes(diaSemana(dia)) || doDia.some(h => h.profId === x.id));
-  const larg = base.fecha - base.abre;
-  const pct = (m: number) => `${((m - base.abre) / larg) * 100}%`;
-  const marcas = Array.from({ length: Math.floor(larg / 60) + 1 }, (_, i) => base.abre + i * 60);
+  const { abre, fecha } = expediente(base, doDia);
+  const larg = fecha - abre;
+  const pct = (m: number) => `${((m - abre) / larg) * 100}%`;
+  const marcas = Array.from({ length: Math.floor(larg / 60) + 1 }, (_, i) => abre + i * 60);
 
   const sub = !doDia.length ? 'Nada marcado pra hoje'
     : aindaHoje ? `${plural(doDia.length, 'horário', 'horários')} no dia, ${aindaHoje === 1 ? 'falta 1' : `faltam ${aindaHoje}`}`
@@ -118,7 +118,7 @@ export function Hoje() {
           <div className="arco"><svg viewBox="0 0 140 78" role="img" aria-label={`${parte}% do previsto pra hoje`}><path d="M12 70a58 58 0 0 1 116 0" pathLength="100" /><path className="cheio" d="M12 70a58 58 0 0 1 116 0" pathLength="100" strokeDasharray={`${parte} 200`} style={parte ? undefined : { display: 'none' }} /></svg><div><b>{parte}%</b><span>do previsto</span></div></div>
         </section>
         <section className="cartao"><Cab I={CircleCheck} t="Atendidos" para="agenda" />
-          <strong className="grande">{feitas.length}</strong><p>de {doDia.length}, {faltas ? plural(faltas, 'falta', 'faltas') : 'nenhuma falta'}</p>
+          <strong className="grande">{feitas.length}</strong><p>{doDia.length ? `de ${doDia.length}, ${faltas ? plural(faltas, 'falta', 'faltas') : 'nenhuma falta'}` : 'Nada marcado'}</p>
           <div className="fichas" role="img" aria-label={`${feitas.length} de ${doDia.length} atendidos`}>{doDia.slice(0, 24).map(h => <i key={h.id} className={`f-${h.id === prox?.id ? 'prox' : h.status}`}><Marca ramo={ramoId} /></i>)}</div>
         </section>
         <section className="cartao"><Cab I={ChartNoAxesColumn} t="Na semana" para="dinheiro" />
@@ -137,7 +137,7 @@ export function Hoje() {
           <Cab I={ClockAlert} t={pend.length === 1 ? 'Um horário passou e ficou em aberto' : `${pend.length} horários passaram e ficaram em aberto`} />
           <ul>{pend.slice(0, 6).map(h => (
             <li key={h.id}><button className="nome" onClick={() => verHora(h.id)}><strong>{porCliente.get(h.clienteId)?.cliente.nome}</strong><span>{h.dia === dia ? '' : `${quando(h.dia)}, `}{relogio(h.ini)}, {servico(h.servicoId)}</span></button>
-              <button className="botao mini" onClick={() => verHora(h.id)}>Veio</button><button className="botao claro mini" onClick={() => acoes.status(h.id, 'faltou')}>Faltou</button></li>
+              <button className="botao mini" onClick={() => verHora(h.id)}>Veio</button><button className="botao claro mini" onClick={() => acoes.tenta(acoes.status(h.id, 'faltou'))}>Faltou</button></li>
           ))}</ul>
         </section>
       )}
@@ -145,7 +145,7 @@ export function Hoje() {
       <section className="cartao regua">
         <Cab I={CalendarRange} t="O dia" para="agenda" />
         {doDia.length ? (
-          <div className="regua-rola" ref={el => { if (el && !el.dataset.pronta) { el.dataset.pronta = '1'; el.scrollLeft = (el.scrollWidth * (agora - 90 - base.abre)) / larg; } }}><div className="regua-corpo">
+          <div className="regua-rola" ref={el => { if (el && !el.dataset.pronta) { el.dataset.pronta = '1'; el.scrollLeft = (el.scrollWidth * (agora - 90 - abre)) / larg; } }}><div className="regua-corpo">
             <div className="regua-horas" aria-hidden>{marcas.map(m => <span key={m} style={{ left: pct(m) }}>{Math.floor(m / 60)}h</span>)}</div>
             {trabalham.map(x => (
               <div className="regua-linha" key={x.id}><div className="regua-nome"><strong>{primeiroNome(x.nome)}</strong><span>{plural(doDia.filter(h => h.profId === x.id).length, 'horário', 'horários')}</span></div>
@@ -155,7 +155,7 @@ export function Hoje() {
                     const fino = h.min < 45;
                     return <button key={h.id} className={`bloco b-${h.status}${h.id === prox?.id ? ' b-prox' : ''}${fino ? ' fino' : ''}`} style={{ left: pct(h.ini), width: `calc(${(h.min / larg) * 100}% - 4px)` }} onClick={() => verHora(h.id)} title={`${relogio(h.ini)}, ${nome}, ${servico(h.servicoId)}`}><strong>{fino ? nome.split(' ').map(x => x[0]).join('') : primeiroNome(nome)}</strong>{!fino && <span>{servico(h.servicoId)}</span>}</button>;
                   })}
-                  {agora > base.abre && agora < base.fecha && <b className="agora" style={{ left: pct(agora) }} />}
+                  {agora > abre && agora < fecha && <b className="agora" style={{ left: pct(agora) }} />}
                 </div></div>
             ))}
           </div></div>
@@ -168,7 +168,7 @@ export function Hoje() {
           <div className="colunas trinta">{trinta.map((d, i) => <div key={d} title={`${diaCurto(d)}: ${dinheiro(porDia.get(d) ?? 0)}`}><i><u style={{ height: `${((porDia.get(d) ?? 0) / max30) * 100}%` }} /></i>{(i === 0 || i === 10 || i === 20 || i === 29) && <span>{i === 29 ? 'Hoje' : diaCurto(d)}</span>}</div>)}</div>
         </section>
         <section className="cartao chamar"><Cab I={UserRoundSearch} t="Chame de volta" para="clientes/sumidos" />
-          <p className="frase"><strong className="grande">{chamar.length}</strong><span>{chamar.length === 1 ? `${p.cliente} passou do tempo de costume` : `${p.clientes} passaram do tempo de costume`}</span></p>
+          {chamar.length ? <p className="frase"><strong className="grande">{chamar.length}</strong><span>{chamar.length === 1 ? `${p.cliente} passou do tempo de costume` : `${p.clientes} passaram do tempo de costume`}</span></p> : <p className="vazio">Quem passar do tempo de costume aparece aqui, com a mensagem pronta pra enviar.</p>}
           <ul>{chamar.slice(0, 4).map(r => (
             <li key={r.cliente.id}><button className="nome" onClick={() => ir(`clientes/${r.cliente.id}`)}><strong>{r.cliente.nome}</strong><span>{fraseDoRitmo(r).replace('Costuma voltar a cada', 'A cada')}</span></button>
               <a className="botao claro mini" target="_blank" rel="noreferrer" href={linkZap(r.cliente.tel, mensagemDeVolta(r.cliente.nome, base.negocio, servico(maisComum(r.feitas.map(h => h.servicoId)) ?? '')))}>Escrever</a></li>

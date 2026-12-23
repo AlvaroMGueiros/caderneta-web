@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { acoes, useLoja } from '../dados/loja';
 import { RAMOS } from '../dados/ramos';
 import type { Pagamento } from '../dados/tipos';
-import { Campo, Gaveta, ir, linkZap, useMesa, type Rascunho } from '../pecas';
+import { Campo, Erro, Gaveta, ir, linkZap, Salvar, useEnvio, useMesa, type Rascunho } from '../pecas';
 import { diaSemana, dinheiro, duracao, formataTel, fraseDoRitmo, hoje, livres, minutoAgora, plural, primeiroNome, quando, relogio, resumir, semAcento, soDigitos, somaDias } from '../regras';
 
 /** Marcar um horário novo ou remarcar um que já existe. */
@@ -19,7 +19,8 @@ export function FormHora({ rascunho, aoFechar }: { rascunho: Rascunho; aoFechar:
   const [dia, setDia] = useState(rascunho.dia ?? antiga?.dia ?? hoje());
   const [profId, setProf] = useState(rascunho.profId ?? antiga?.profId ?? base.profs.find(x => x.dias.includes(diaSemana(dia)))?.id ?? base.profs[0]?.id ?? '');
   const [ini, setIni] = useState<number | undefined>(rascunho.ini ?? antiga?.ini);
-  const [erro, setErro] = useState('');
+  const envio = useEnvio();
+  const { setErro } = envio;
 
   const cliente = base.clientes.find(c => c.id === clienteId);
   const servico = base.servicos.find(s => s.id === servicoId);
@@ -32,34 +33,32 @@ export function FormHora({ rascunho, aoFechar }: { rascunho: Rascunho; aoFechar:
     return base.clientes.filter(c => semAcento(c.nome).includes(q) || (c.extra && semAcento(c.extra).includes(q)) || (d.length > 3 && soDigitos(c.tel).includes(d))).slice(0, 5);
   }, [busca, base.clientes]);
 
+  // quem só remarca fica com a duração combinada
+  const min = antiga?.servicoId === servicoId ? antiga.min : servico?.min ?? 0;
   const horarios = useMemo(() => {
-    if (!prof || !servico) return [];
+    if (!prof || !min) return [];
     const semEla = antiga ? { ...base, horas: base.horas.filter(h => h.id !== antiga.id) } : base;
-    const l = livres(semEla, prof, dia, servico.min, dia === hoje() ? minutoAgora() - 15 : dia < hoje() ? 1e9 : -1);
+    const l = livres(semEla, prof, dia, min, dia === hoje() ? minutoAgora() - 15 : dia < hoje() ? 1e9 : -1);
     // horário clicado na agenda pode cair fora da meia hora cheia
-    if (ini !== undefined && ini % 30 && livres(semEla, prof, dia, servico.min, -1, 15).includes(ini)) l.push(ini);
+    if (ini !== undefined && ini % 30 && livres(semEla, prof, dia, min, -1, 15).includes(ini)) l.push(ini);
     return l.sort((a, b) => a - b);
-  }, [base, prof, servico, dia, antiga, ini]);
+  }, [base, prof, min, dia, antiga, ini]);
 
   function salvar() {
-    let id = clienteId;
-    if (!id && !(criando && busca.trim().length > 2)) return setErro('Escolha ou cadastre quem vai ser atendido.');
+    if (!cliente && !(criando && busca.trim().length > 2)) return setErro('Escolha ou cadastre quem vai ser atendido.');
     if (!servico || !prof) return setErro('Escolha o que vai ser feito e com quem.');
     if (ini === undefined || !horarios.includes(ini)) return setErro('Escolha um horário livre.');
-    if (!id) id = acoes.salvarCliente({ nome: busca.trim(), tel: formataTel(tel), nota: '' });
-    const e = acoes.salvarHora({
-      ...(antiga ?? { status: 'marcado' as const }), clienteId: id, servicoId, profId, dia, ini, min: servico.min,
-      preco: antiga && antiga.servicoId === servicoId ? antiga.preco : servico.preco, status: 'marcado',
-    }, antiga ? 'Horário remarcado' : `Marcado para ${quando(dia)}, às ${relogio(ini)}`);
-    if (e) return setErro(e);
-    aoFechar();
+    void envio.envia(async () => {
+      let quem = cliente;
+      // já deixa escolhido: se o horário falhar, a segunda tentativa não cadastra de novo
+      if (!quem) { quem = await acoes.salvarCliente({ nome: busca.trim(), tel, nota: '' }); setCliente(quem.id); }
+      await acoes.salvarHora({ id: antiga?.id, clienteId: quem.id, servicoId, profId, dia, ini }, antiga ? 'Horário remarcado' : `Marcado para ${quando(dia)}, às ${relogio(ini)}`);
+      aoFechar();
+    });
   }
 
   return (
-    <Gaveta titulo={antiga ? 'Remarcar' : 'Marcar horário'} aoFechar={aoFechar} rodape={<>
-      {erro && <p className="erro" role="alert">{erro}</p>}
-      <button className="botao cheio" onClick={salvar}>{antiga ? 'Salvar mudança' : 'Marcar'}{ini !== undefined && horarios.includes(ini) ? ` às ${relogio(ini)}` : ''}</button>
-    </>}>
+    <Gaveta titulo={antiga ? 'Remarcar' : 'Marcar horário'} aoFechar={aoFechar} rodape={<Salvar e={envio} ao={salvar}>{antiga ? 'Salvar mudança' : 'Marcar'}{ini !== undefined && horarios.includes(ini) ? ` às ${relogio(ini)}` : ''}</Salvar>}>
       {cliente ? (
         <div className="escolhido"><div><strong>{cliente.nome}</strong><span>{cliente.extra ? `${cliente.extra}, ${cliente.tel}` : cliente.tel}</span></div>{!antiga && <button className="texto" onClick={() => { setCliente(''); setBusca(''); }}>Trocar</button>}</div>
       ) : (
@@ -97,6 +96,7 @@ export function VerHora({ id, aoFechar }: { id: string; aoFechar: () => void }) 
   const { base, ramoId } = useLoja();
   const { marcar } = useMesa();
   const [pagando, setPagando] = useState(false);
+  const envio = useEnvio();
   const h = base.horas.find(x => x.id === id);
   const c = base.clientes.find(x => x.id === h?.clienteId);
   const r = useMemo(() => (c ? resumir({ ...base, clientes: [c] })[0] : undefined), [base, c]);
@@ -105,12 +105,12 @@ export function VerHora({ id, aoFechar }: { id: string; aoFechar: () => void }) 
   const prof = base.profs.find(x => x.id === h.profId);
   const p = RAMOS[ramoId].p;
   const aberto = h.status === 'marcado' || h.status === 'chegou';
-  const muda = (st: Parameters<typeof acoes.status>[1], pag?: Pagamento) => { acoes.status(h.id, st, pag); aoFechar(); };
+  const muda = (st: Parameters<typeof acoes.status>[1], pag?: Pagamento) => void envio.envia(async () => { await acoes.status(h.id, st, pag); aoFechar(); });
   const jaPodeFechar = h.dia <= hoje();
   const texto = `Oi, ${primeiroNome(c.nome)}! Passando pra lembrar do seu horário ${quando(h.dia)}, às ${relogio(h.ini)}, na ${base.negocio}. Posso confirmar?`;
 
   return (
-    <Gaveta titulo={c.nome} aoFechar={aoFechar} rodape={aberto ? (
+    <Gaveta titulo={c.nome} aoFechar={aoFechar} rodape={<><Erro e={envio} />{aberto ? (
       pagando ? (
         <div className="pagar"><span>Como pagou os {dinheiro(h.preco)}?</span><div>{(['Pix', 'Cartão', 'Dinheiro'] as const).map(x => <button key={x} className="botao claro" onClick={() => muda('feito', x)}>{x}</button>)}</div></div>
       ) : jaPodeFechar ? (
@@ -119,7 +119,7 @@ export function VerHora({ id, aoFechar }: { id: string; aoFechar: () => void }) 
           <div className="dupla">{h.status === 'marcado' ? <button className="botao claro" onClick={() => muda('chegou')}>Chegou</button> : <button className="botao claro" onClick={() => muda('marcado')}>Ainda não chegou</button>}<button className="botao claro" onClick={() => muda('faltou')}>Faltou</button></div>
         </>
       ) : <a className="botao cheio" href={linkZap(c.tel, texto)} target="_blank" rel="noreferrer">Lembrar pelo WhatsApp</a>
-    ) : <button className="botao claro" onClick={() => muda('marcado')}>Voltar pra agenda</button>}>
+    ) : <button className="botao claro" onClick={() => muda('marcado')}>Voltar pra agenda</button>}</>}>
       <dl className="ficha">
         <div><dt>Quando</dt><dd>{quando(h.dia).replace(/^./, x => x.toUpperCase())}, das {relogio(h.ini)} às {relogio(h.ini + h.min)}</dd></div>
         <div><dt>O quê</dt><dd>{s?.nome ?? 'Serviço apagado'}, {dinheiro(h.preco)}</dd></div>

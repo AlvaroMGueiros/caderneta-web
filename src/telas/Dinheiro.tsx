@@ -2,8 +2,8 @@ import { CalendarCheck, ChevronLeft, ChevronRight, Download, Flame, HandCoins, P
 import { useMemo, useState } from 'react';
 import { acoes, useLoja } from '../dados/loja';
 import { RAMOS } from '../dados/ramos';
-import { Abas, Cab, Campo, Capa, Gaveta, Topo, useMesa } from '../pecas';
-import { contasDoMes, diaCurto, diaSemana, diasNoMes, dinheiro, doisDig, hoje, MESES, mudaMes, plural, relogio, SEMANA } from '../regras';
+import { Abas, Cab, Campo, Capa, Gaveta, Salvar, Topo, useEnvio, useMesa } from '../pecas';
+import { contasDoMes, deReais, diaCurto, diaSemana, diasNoMes, dinheiro, doisDig, hoje, MESES, mudaMes, plural, relogio, SEMANA } from '../regras';
 
 const DIAS = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
 
@@ -11,19 +11,18 @@ function FormGasto({ aoFechar }: { aoFechar: () => void }) {
   const [desc, setDesc] = useState('');
   const [valor, setValor] = useState('');
   const [dia, setDia] = useState(hoje);
-  const [erro, setErro] = useState('');
+  const e = useEnvio();
   function salvar() {
-    const v = Number(valor.replace(/\./g, '').replace(',', '.'));
-    if (!desc.trim()) return setErro('Diga com o que foi o gasto.');
-    if (!(v > 0)) return setErro('Escreva o valor, por exemplo 150 ou 89,90.');
-    acoes.salvarGasto({ desc: desc.trim(), valor: v, dia });
-    aoFechar();
+    const v = deReais(valor);
+    if (!desc.trim()) return e.setErro('Diga com o que foi o gasto.');
+    if (!(v > 0)) return e.setErro('Escreva o valor, por exemplo 150 ou 89,90.');
+    void e.envia(async () => { await acoes.salvarGasto({ desc: desc.trim(), valor: v, dia }); aoFechar(); });
   }
   return (
-    <Gaveta titulo="Lançar gasto" aoFechar={aoFechar} rodape={<>{erro && <p className="erro" role="alert">{erro}</p>}<button className="botao cheio" onClick={salvar}>Lançar</button></>}>
-      <Campo rotulo="Com o quê"><input autoFocus value={desc} onChange={e => setDesc(e.target.value)} placeholder="Aluguel, material, conta de luz" /></Campo>
-      <div className="dupla"><Campo rotulo="Valor em reais"><input inputMode="decimal" value={valor} onChange={e => setValor(e.target.value.replace(/[^\d.,]/g, ''))} placeholder="0,00" /></Campo>
-        <Campo rotulo="Dia"><input type="date" max={hoje()} value={dia} onChange={e => e.target.value && setDia(e.target.value)} /></Campo></div>
+    <Gaveta titulo="Lançar gasto" aoFechar={aoFechar} rodape={<Salvar e={e} ao={salvar}>Lançar</Salvar>}>
+      <Campo rotulo="Com o quê"><input autoFocus value={desc} onChange={x => setDesc(x.target.value)} placeholder="Aluguel, material, conta de luz" /></Campo>
+      <div className="dupla"><Campo rotulo="Valor em reais"><input inputMode="decimal" value={valor} onChange={x => setValor(x.target.value.replace(/[^\d.,]/g, ''))} placeholder="0,00" /></Campo>
+        <Campo rotulo="Dia"><input type="date" max={hoje()} value={dia} onChange={x => x.target.value && setDia(x.target.value)} /></Campo></div>
     </Gaveta>
   );
 }
@@ -134,7 +133,7 @@ export function Dinheiro() {
           <li key={m.id} className={m.dia !== movs[i - 1]?.dia ? 'vira' : ''}><time dateTime={m.dia}>{m.dia !== movs[i - 1]?.dia ? diaCurto(m.dia) : ''}</time>
             {m.gasto ? <div><strong>{m.t}</strong><span>{m.q}</span></div> : <button onClick={() => verHora(m.id)}><strong>{m.q}</strong><span>{m.t}</span></button>}
             <span className="pag">{m.pag && `${relogio(m.ini)}, ${m.pag}`}</span><b className={m.gasto ? 'saiu' : ''}>{m.v < 0 ? '− ' : ''}{dinheiro(Math.abs(m.v))}</b>
-            {m.gasto ? <button className="icone" aria-label={`Apagar ${m.t}`} onClick={() => acoes.tirarGasto(m.id)}><Trash2 /></button> : <span />}</li>
+            {m.gasto ? <button className="icone" aria-label={`Apagar ${m.t}`} onClick={() => acoes.tenta(acoes.tirarGasto(m.id))}><Trash2 /></button> : <span />}</li>
         ))}</ul> : <p className="vazio">Nenhum movimento. {p.Clientes} atendidos e gastos lançados aparecem aqui.</p>}
         {movs.length > n && <button className="texto mais" onClick={() => setN(n + 40)}>Mostrar mais, de {movs.length}</button>}
       </section>

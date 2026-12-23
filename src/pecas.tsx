@@ -1,5 +1,7 @@
 import { ArrowUpRight, Dumbbell, Flower2, PawPrint, Scissors, X, type LucideIcon } from 'lucide-react';
-import { createContext, useContext, useEffect, useId, useRef, useSyncExternalStore, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { textoDaFalha } from './dados/api';
+import { RAMOS } from './dados/ramos';
 import type { Hora, RamoId } from './dados/tipos';
 import { NOME_SITUACAO, type Situacao } from './regras';
 
@@ -12,6 +14,35 @@ export function useRota() {
   return { tela: tela || 'hoje', arg: arg ? decodeURIComponent(arg) : undefined };
 }
 export const ir = (r: string) => { location.hash = `#/${r}`; };
+
+/** As cores do ramo valem pra página inteira, gavetas incluídas. */
+export function useCor(ramo: RamoId) {
+  useEffect(() => { for (const [k, v] of Object.entries(RAMOS[ramo].cor)) document.documentElement.style.setProperty(`--${k}`, v); }, [ramo]);
+}
+
+/* ---------- formulários ---------- */
+
+/** Segura o segundo clique enquanto grava e guarda o erro pra tela. */
+export function useEnvio() {
+  const [erro, setErro] = useState('');
+  const [enviando, setEnviando] = useState(false);
+  const preso = useRef(false);
+  async function envia(f: () => Promise<unknown>) {
+    if (preso.current) return;
+    preso.current = true;
+    setEnviando(true);
+    setErro('');
+    try { await f(); } catch (e) { setErro(textoDaFalha(e)); }
+    preso.current = false;
+    setEnviando(false);
+  }
+  return { erro, setErro, enviando, envia };
+}
+export type Envio = ReturnType<typeof useEnvio>;
+
+export const Erro = ({ e }: { e: Envio }) => (e.erro ? <p className="erro" role="alert">{e.erro}</p> : null);
+/** Rodapé de gaveta: o erro, se houver, e o botão de gravar. */
+export const Salvar = ({ e, ao, children = 'Salvar' }: { e: Envio; ao: () => void; children?: ReactNode }) => <><Erro e={e} /><button className="botao cheio" disabled={e.enviando} onClick={ao}>{children}</button></>;
 
 /* ---------- gavetas abertas de qualquer lugar ---------- */
 

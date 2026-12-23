@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react';
 import { acoes, useLoja } from '../dados/loja';
 import { RAMOS } from '../dados/ramos';
 import type { Cliente } from '../dados/tipos';
-import { Abas, Campo, Capa, Gaveta, ir, linkZap, Sit, Topo, useMesa } from '../pecas';
+import { Abas, Campo, Capa, Gaveta, ir, linkZap, Salvar, Sit, Topo, useEnvio, useMesa } from '../pecas';
 import { diaSemana, dinheiro, formataTel, fraseDoRitmo, hoje, maisComum, mensagemDeVolta, MESES, mudaMes, paraData, plural, primeiroNome, quando, relogio, resumir, SEMANA, semAcento, soDigitos } from '../regras';
 
 export function FormCliente({ cliente, aoFechar }: { cliente?: Cliente; aoFechar: () => void }) {
@@ -13,21 +13,23 @@ export function FormCliente({ cliente, aoFechar }: { cliente?: Cliente; aoFechar
   const [tel, setTel] = useState(cliente?.tel ?? '');
   const [extra, setExtra] = useState(cliente?.extra ?? '');
   const [nota, setNota] = useState(cliente?.nota ?? '');
-  const [erro, setErro] = useState('');
+  const e = useEnvio();
   function salvar() {
-    if (nome.trim().length < 2) return setErro('Escreva o nome.');
+    if (nome.trim().length < 2) return e.setErro('Escreva o nome.');
     const igual = soDigitos(tel).length > 9 && base.clientes.find(c => c.id !== cliente?.id && soDigitos(c.tel) === soDigitos(tel));
-    if (igual) return setErro(`Esse telefone já é de ${igual.nome}.`);
-    const id = acoes.salvarCliente({ id: cliente?.id, nome: nome.trim(), tel, nota: nota.trim(), ...(p.extra ? { extra: extra.trim() } : {}) }, cliente ? 'Cadastro salvo' : 'Cadastro criado');
-    aoFechar();
-    if (!cliente) ir(`clientes/${id}`);
+    if (igual) return e.setErro(`Esse telefone já é de ${igual.nome}.`);
+    void e.envia(async () => {
+      const { id } = await acoes.salvarCliente({ id: cliente?.id, nome: nome.trim(), tel, nota: nota.trim(), ...(p.extra ? { extra: extra.trim() } : {}) }, cliente ? 'Cadastro salvo' : 'Cadastro criado');
+      aoFechar();
+      if (!cliente) ir(`clientes/${id}`);
+    });
   }
   return (
-    <Gaveta titulo={cliente ? 'Editar cadastro' : p.novoCliente} aoFechar={aoFechar} rodape={<>{erro && <p className="erro" role="alert">{erro}</p>}<button className="botao cheio" onClick={salvar}>Salvar</button></>}>
-      <Campo rotulo="Nome"><input autoFocus value={nome} onChange={e => setNome(e.target.value)} /></Campo>
-      <Campo rotulo="WhatsApp"><input inputMode="tel" value={tel} onChange={e => setTel(formataTel(e.target.value))} placeholder="(87) 90000-0000" /></Campo>
-      {p.extra && <Campo rotulo={p.extra}><input value={extra} onChange={e => setExtra(e.target.value)} /></Campo>}
-      <Campo rotulo="Anotação" ajuda="Aparece na tela de hoje quando a pessoa for a próxima"><textarea rows={4} value={nota} onChange={e => setNota(e.target.value)} /></Campo>
+    <Gaveta titulo={cliente ? 'Editar cadastro' : p.novoCliente} aoFechar={aoFechar} rodape={<Salvar e={e} ao={salvar} />}>
+      <Campo rotulo="Nome"><input autoFocus value={nome} onChange={x => setNome(x.target.value)} /></Campo>
+      <Campo rotulo="WhatsApp"><input inputMode="tel" value={tel} onChange={x => setTel(formataTel(x.target.value))} placeholder="(87) 90000-0000" /></Campo>
+      {p.extra && <Campo rotulo={p.extra}><input value={extra} onChange={x => setExtra(x.target.value)} /></Campo>}
+      <Campo rotulo="Anotação" ajuda="Aparece na tela de hoje quando a pessoa for a próxima"><textarea rows={4} value={nota} onChange={x => setNota(x.target.value)} /></Campo>
     </Gaveta>
   );
 }
@@ -57,7 +59,7 @@ export function Clientes({ inicial }: { inicial?: string }) {
 
   return (
     <>
-      <Topo titulo={p.Clientes} sub={`${base.clientes.length} no cadastro, ${rs.filter(r => r.situacao === 'emdia').length} em dia`}><button className="botao" onClick={() => setNovo(true)}><UserPlus />{p.novoCliente}</button></Topo>
+      <Topo titulo={p.Clientes} sub={base.clientes.length ? `${base.clientes.length} no cadastro, ${rs.filter(r => r.situacao === 'emdia').length} em dia` : undefined}><button className="botao" onClick={() => setNovo(true)}><UserPlus />{p.novoCliente}</button></Topo>
       <section className="cartao lista">
         <div className="lista-topo">
           <Abas nome="Filtro" valor={filtro} aoMudar={f => { setFiltro(f); setQuantos(25); }} opcoes={[['todos', 'Todos'], ['melhores', 'Quem mais gasta'], ['sumidos', 'Pra chamar', listas.sumidos.length], ['uma', 'Veio uma vez', listas.uma.length]]} />
@@ -75,7 +77,7 @@ export function Clientes({ inicial }: { inicial?: string }) {
               </tr>
             ))}</tbody>
           </table>
-        ) : <p className="vazio">Ninguém com “{q}”. Confira a grafia ou cadastre agora.</p>}
+        ) : <p className="vazio">{!base.clientes.length ? 'O cadastro começa quando você marca o primeiro horário. Se já tem uma lista, pode cadastrar por aqui.' : q ? `Ninguém com “${q}”. Confira a grafia ou cadastre agora.` : { todos: '', melhores: 'Quem gastar primeiro aparece aqui.', sumidos: 'Ninguém passou do tempo de costume.', uma: `Ninguém com uma ${p.vez} só.` }[filtro]}</p>}
         {lista.length > quantos && <button className="texto mais" onClick={() => setQuantos(quantos + 40)}>Mostrar mais, de {lista.length}</button>}
       </section>
       {novo && <FormCliente aoFechar={() => setNovo(false)} />}

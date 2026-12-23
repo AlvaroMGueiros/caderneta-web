@@ -17,6 +17,7 @@ export function somaDias(dia: string, n: number) {
 export const diasEntre = (a: string, b: string) => Math.round((paraData(b).getTime() - paraData(a).getTime()) / 864e5);
 export const diaSemana = (dia: string) => paraData(dia).getDay();
 export const relogio = (m: number) => `${doisDig(Math.floor(m / 60))}:${doisDig(m % 60)}`;
+export const deRelogio = (s: string) => { const [h, m] = s.split(':').map(Number); return h * 60 + m; };
 export const duracao = (m: number) => (m < 60 ? `${m} min` : m % 60 ? `${Math.floor(m / 60)}h${doisDig(m % 60)}` : `${m / 60}h`);
 
 const maiuscula = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -36,6 +37,8 @@ export const dinheiro = (v: number) => {
   const cheio = Math.abs(v % 1) < 0.005;
   return v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', minimumFractionDigits: cheio ? 0 : 2, maximumFractionDigits: cheio ? 0 : 2 });
 };
+/** "1.250,90" vira 1250.9. Texto vazio vira NaN. */
+export const deReais = (s: string) => (s.trim() ? Number(s.replace(/\./g, '').replace(',', '.')) : NaN);
 export const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um : varios}`;
 export const primeiroNome = (nome: string) => nome.split(' ')[0];
 export const semAcento = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
@@ -64,6 +67,14 @@ export function livres(base: Base, prof: Profissional, dia: string, min: number,
     if (t >= aPartir && !conflito(doDia, prof.id, dia, t, min)) out.push(t);
   }
   return out;
+}
+
+/** O expediente, esticado se já houver alguém marcado fora dele. */
+export function expediente(base: Base, doDia: Hora[]) {
+  return {
+    abre: Math.min(base.abre, ...doDia.map(h => Math.floor(h.ini / 60) * 60)),
+    fecha: Math.max(base.fecha, ...doDia.map(h => Math.ceil((h.ini + h.min) / 60) * 60)),
+  };
 }
 
 export function aSeguir(horas: Hora[], dia: string, agora: number) {
@@ -162,12 +173,14 @@ export function mensagemDeVolta(nome: string, negocio: string, servico: string |
 
 /* ---------- dinheiro ---------- */
 
+/** Vale a comissão da época. Só o exemplo não guarda isso. */
+export const comissaoDe = (base: Base, h: Hora) => h.preco * (h.comissao ?? base.profs.find(p => p.id === h.profId)?.comissao ?? 0);
+
 export function contasDoMes(base: Base, mes: string) {
-  const com = new Map(base.profs.map(p => [p.id, p.comissao]));
   const feitas = base.horas.filter(h => h.status === 'feito' && h.dia.startsWith(mes));
   const gastos = base.gastos.filter(g => g.dia.startsWith(mes));
   const entrou = feitas.reduce((s, h) => s + h.preco, 0);
-  const comissoes = feitas.reduce((s, h) => s + h.preco * (com.get(h.profId) ?? 0), 0);
+  const comissoes = feitas.reduce((s, h) => s + comissaoDe(base, h), 0);
   const saiu = gastos.reduce((s, g) => s + g.valor, 0);
   return { feitas, gastos, entrou, comissoes, saiu, sobrou: entrou - comissoes - saiu };
 }

@@ -21,7 +21,7 @@ const LISTA: Vitrine[] = [
   {
     ...clinica, chave: 'arcada', nome: 'Odontologia', negocio: 'Arcada Odontologia', marca: 'dente', fecha: 18 * 60, gente: 235,
     p: { ...clinica.p, servico: 'tratamento', Servicos: 'Tratamentos', vez: 'consulta', vezes: 'consultas' },
-    cor: { capa: '#2b4034', dado: '#64856f', suave: '#cbdccd', destaque: '#ecc57f', claro: '#e3eae1' },
+    cor: { capa: '#0b3a52', dado: '#2f8db0', suave: '#b4def0', destaque: '#ffc65c', claro: '#dcf0f8' },
     servicos: [['Avaliação com panorâmica', 45, 120, 4], ['Limpeza', 40, 150, 5], ['Restauração em resina', 60, 180, 4], ['Manutenção do aparelho', 30, 180, 5], ['Clareamento', 60, 690, 1]],
     profs: [['Helena Vasconcelos', 'Implante, prótese e canal', 0.5, [1, 3, 5]], ['Marina Cavalcanti', 'Ortodontia e clínica geral', 0.5, [2, 4, 6]]],
     ritmo: [24, 45],

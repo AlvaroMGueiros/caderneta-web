@@ -6,7 +6,9 @@ React 19, TypeScript e Vite. O servidor fica em [caderneta-api](https://github.c
 
 ![Tela Hoje, com o próximo horário, o resumo do dia e a agenda da equipe](docs/hoje.png)
 
-Os clientes, telefones e valores da imagem são inventados.
+![Página em que o cliente marca sozinho, com o cartão de horário preenchido](docs/marcar.png)
+
+Os nomes, telefones e valores das imagens são inventados.
 
 ## Rodar
 

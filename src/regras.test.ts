@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { gerarExemplo } from './dados/exemplo';
 import { LISTA_RAMOS } from './dados/ramos';
+import { VITRINE } from './dados/vitrine';
 import type { Base, Hora } from './dados/tipos';
-import { aSeguir, conflito, contasDoMes, convite, formataTel, fraseDoRitmo, livres, mudaMes, paraChamar, resumir, semBaixa, situacaoDe, somaDias } from './regras';
+import { aSeguir, conflito, contasDoMes, convite, formataTel, fraseDoRitmo, livres, movimento, mudaMes, paraChamar, proximasVagas, resumir, semBaixa, situacaoDe, somaDias, vagasDoDia } from './regras';
 
 const hora = (x: Partial<Hora>): Hora => ({ id: 'h', clienteId: 'c1', servicoId: 's1', profId: 'p1', dia: '2026-12-21', ini: 600, min: 60, preco: 100, status: 'feito', ...x });
 const base = (horas: Hora[]): Base => ({
@@ -94,5 +95,38 @@ describe.each(LISTA_RAMOS)('exemplo de $nome', ramo => {
     const c = contasDoMes(b, mudaMes(b.criado.slice(0, 7), -1));
     console.log(ramo.nome, 'horas', b.horas.length, 'mês passado', c.feitas.length, 'entrou', c.entrou, 'sobrou', Math.round(c.sobrou), 'chamar', paraChamar(resumir(b)).length, 'hoje', b.horas.filter(h => h.dia === b.criado).length, 'amanhã', b.horas.filter(h => h.dia === somaDias(b.criado, 1)).length, 'kB', Math.round(JSON.stringify(b).length / 1024));
     expect(c.sobrou).toBeGreaterThan(0);
+  });
+});
+
+describe('vagas', () => {
+  const cheio = (dia: string) => hora({ id: dia, dia, ini: 480, min: 240, status: 'marcado' });
+  it('mostra só quem atende no dia, e só a pessoa pedida', () => {
+    const b = base([]);
+    expect(vagasDoDia(b, '2026-12-20', 60)).toEqual([]);
+    expect(vagasDoDia(b, '2099-12-21', 60).map(x => x.p.id)).toEqual(['p1']);
+    expect(vagasDoDia(b, '2099-12-21', 60, 'p2')).toEqual([]);
+  });
+  it('pula o dia cheio e o que já passou', () => {
+    const b = base([cheio('2026-12-21')]);
+    expect(proximasVagas(b, '2026-12-21', 0)?.dia).toBe('2026-12-22');
+    expect(proximasVagas(base([]), '2026-12-21', 660)?.vagas[0].ini).toBeGreaterThanOrEqual(660);
+  });
+  it('sem ninguém atendendo, não promete vaga', () => {
+    expect(proximasVagas({ ...base([]), profs: [] }, '2026-12-21', 0)).toBeUndefined();
+  });
+  it('mede quanto de cada hora está tomado, sem contar cancelado', () => {
+    const m = movimento(base([hora({ ini: 510, min: 60, status: 'marcado' }), hora({ id: 'x', ini: 660, status: 'cancelado' })]), '2026-12-21');
+    expect(m.map(x => x.cheio)).toEqual([0.5, 0.5, 0, 0]);
+  });
+});
+
+describe('negócios da vitrine', () => {
+  it.each(Object.keys(VITRINE))('%s: agenda sem choque, dentro do horário e só em dia de atendimento', chave => {
+    const b = gerarExemplo(chave);
+    const marcadas = b.horas.filter(h => h.status !== 'cancelado' && h.status !== 'faltou');
+    for (const h of marcadas) {
+      expect(h.ini >= b.abre && h.ini + h.min <= b.fecha).toBe(true);
+      expect(marcadas.some(o => o !== h && o.dia === h.dia && o.profId === h.profId && h.ini < o.ini + o.min && o.ini < h.ini + h.min)).toBe(false);
+    }
   });
 });

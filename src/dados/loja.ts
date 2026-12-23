@@ -2,12 +2,13 @@ import { useSyncExternalStore } from 'react';
 import { Falha, pede, textoDaFalha } from './api';
 import { baseDoServidor, noNavegador, noServidor, type Casa, type Negocio, type Novo, type PedidoHora } from './casa';
 import { gerarExemplo } from './exemplo';
+import { chaveGuardada, exemploDe, guardaExemplo, leExemplo } from './guardado';
 import { RAMOS } from './ramos';
 import type { Base, Cliente, Gasto, Hora, Pagamento, Profissional, RamoId, Servico, Status } from './tipos';
-import { hoje, primeiroNome, quando, relogio } from '../regras';
+import { ehExemplo, ramoDe, SO_VITRINE } from './vitrine';
+import { primeiroNome, quando, relogio } from '../regras';
 
 /** Guarda o que as telas mostram. Quem lê e grava de verdade é a casa: o servidor ou o exemplo no navegador. */
-const EXEMPLO = 'caderneta:1';
 const RAMO = 'caderneta:ramo';
 const VENDO_EXEMPLO = 'caderneta:exemplo';
 
@@ -16,60 +17,64 @@ export type Modo = 'abrindo' | 'fora' | 'semrede' | 'conta' | 'exemplo';
 
 interface Estado {
   modo: Modo;
-  ramo: RamoId;
+  /** o ramo da conta ou o negócio do exemplo */
+  chave: string;
   base?: Base;
   /** por que a pessoa voltou pra tela de entrar */
   motivo?: string;
-  aviso?: { texto: string; desfaz?: () => Promise<unknown>; n: number };
+  aviso?: { texto: string; desfaz?: () => Promise<unknown>; ver?: string; n: number };
 }
 
 const lembrado = (() => { try { return localStorage.getItem(RAMO); } catch { return null; } })();
-let estado: Estado = { modo: 'abrindo', ramo: lembrado && lembrado in RAMOS ? (lembrado as RamoId) : 'clinica' };
-let exemplos: Partial<Record<RamoId, Base>> = {};
+let estado: Estado = { modo: 'abrindo', chave: lembrado && lembrado in RAMOS ? lembrado : SO_VITRINE ? 'ze-navalha' : 'clinica' };
 let nAviso = 0;
 const ouvintes = new Set<() => void>();
 
 function troca(novo: Partial<Estado>) {
   estado = { ...estado, ...novo };
-  if (novo.base && estado.modo === 'exemplo') {
-    exemplos = { ...exemplos, [estado.ramo]: novo.base };
-    try {
-      localStorage.setItem(EXEMPLO, JSON.stringify({ ramo: estado.ramo, bases: exemplos }));
-    } catch {
-      estado.aviso = { texto: 'Não consegui salvar neste navegador. O espaço pode ter acabado.', n: ++nAviso };
-    }
+  if (novo.base && estado.modo === 'exemplo' && !guardaExemplo(estado.chave, novo.base)) {
+    estado.aviso = { texto: 'Não consegui salvar neste navegador. O espaço pode ter acabado.', n: ++nAviso };
   }
   ouvintes.forEach(f => f());
 }
-const avisar = (texto: string, desfaz?: () => Promise<unknown>) => troca({ aviso: { texto, desfaz, n: ++nAviso } });
+const avisar = (texto: string, desfaz?: () => Promise<unknown>, ver?: string) => troca({ aviso: { texto, desfaz, ver, n: ++nAviso } });
 
 /* ---------- exemplo ---------- */
 
-function abreExemplo(ramo?: RamoId) {
-  try {
-    const e = JSON.parse(localStorage.getItem(EXEMPLO) ?? 'null') as { ramo: RamoId; bases: typeof exemplos } | null;
-    if (e) {
-      exemplos = e.bases;
-      ramo ??= e.ramo;
-      // exemplo de outro dia, sem nenhuma mudança: gera de novo pra agenda não ficar velha
-      for (const r of Object.keys(exemplos) as RamoId[]) if (!exemplos[r]!.mexido && exemplos[r]!.criado !== hoje()) delete exemplos[r];
-    }
-  } catch { exemplos = {}; /* dado ilegível: começa do zero */ }
-  ramo ??= estado.ramo;
-  troca({ modo: 'exemplo', ramo, base: exemplos[ramo] ?? gerarExemplo(ramo), motivo: undefined, aviso: undefined });
+const vendoExemplo = {
+  get: () => { try { return sessionStorage.getItem(VENDO_EXEMPLO); } catch { return null; } },
+  set: (chave?: string) => { try { if (chave) sessionStorage.setItem(VENDO_EXEMPLO, chave); else sessionStorage.removeItem(VENDO_EXEMPLO); } catch { /* só perde ao recarregar */ } },
+};
+
+function abreExemplo(pedida?: string | null) {
+  const chave = ehExemplo(pedida) ? pedida : estado.chave;
+  vendoExemplo.set(chave);
+  troca({ modo: 'exemplo', chave, base: exemploDe(chave), motivo: undefined, aviso: undefined });
+  ouveOutrasJanelas();
 }
 
-const vendoExemplo = {
-  get: () => { try { return sessionStorage.getItem(VENDO_EXEMPLO) === '1'; } catch { return false; } },
-  set: (sim: boolean) => { try { if (sim) sessionStorage.setItem(VENDO_EXEMPLO, '1'); else sessionStorage.removeItem(VENDO_EXEMPLO); } catch { /* só perde ao recarregar */ } },
-};
+let ouvindo = false;
+/** A página de marcar aberta em outra janela muda o mesmo exemplo: o painel acompanha na hora. */
+function ouveOutrasJanelas() {
+  if (ouvindo || typeof window === 'undefined') return;
+  ouvindo = true;
+  window.addEventListener('storage', e => {
+    if (estado.modo !== 'exemplo' || e.key !== chaveGuardada(estado.chave) || !e.newValue) return;
+    const nova = leExemplo(estado.chave);
+    const antes = estado.base;
+    if (!nova || !antes) return;
+    estado = { ...estado, base: nova };
+    anunciaNovos(antes, nova);
+    ouvintes.forEach(f => f());
+  });
+}
 
 /* ---------- conta ---------- */
 
 function mostraConta(base: Base & { ramo?: RamoId }) {
-  const ramo = base.ramo ?? estado.ramo;
+  const ramo = base.ramo ?? ramoDe(estado.chave).id;
   try { localStorage.setItem(RAMO, ramo); } catch { /* só a cor da tela de entrar */ }
-  troca({ modo: 'conta', ramo, base, motivo: undefined });
+  troca({ modo: 'conta', chave: ramo, base, motivo: undefined });
 }
 const sessaoAcabou = () => troca({ modo: 'fora', base: undefined, aviso: undefined, motivo: 'Sua sessão terminou. Entre de novo.' });
 
@@ -80,6 +85,16 @@ async function buscaConta() {
   } catch (e) {
     troca({ modo: e instanceof Falha && e.codigo === 401 ? 'fora' : 'semrede', base: undefined });
   }
+}
+
+/** Conta o que chegou pela página desde a última vez, com o caminho até lá. */
+function anunciaNovos(antes: Base, nova: Base) {
+  const tinha = new Set(antes.horas.map(h => h.id));
+  const veio = nova.horas.filter(h => h.peloLink && !tinha.has(h.id));
+  if (!veio.length) return;
+  const [h] = veio;
+  const nome = nova.clientes.find(c => c.id === h.clienteId)?.nome ?? 'Alguém';
+  avisar(veio.length === 1 ? `${primeiroNome(nome)} marcou pela página: ${quando(h.dia)}, às ${relogio(h.ini)}` : `${veio.length} horários novos pela página`, undefined, `agenda/${h.dia}/${h.id}`);
 }
 
 let abriu = false;
@@ -94,13 +109,8 @@ async function atualiza() {
     const nova = await baseDoServidor();
     // alguém gravou enquanto a resposta vinha: ela já nasceu velha
     if (r !== revisao || estado.modo !== 'conta') return;
-    const tinha = new Set(antes.horas.map(h => h.id));
-    const veio = nova.horas.filter(h => h.peloLink && !tinha.has(h.id));
     mostraConta(nova);
-    if (veio.length === 1) {
-      const nome = nova.clientes.find(c => c.id === veio[0].clienteId)?.nome ?? 'Alguém';
-      avisar(`${primeiroNome(nome)} marcou pela página: ${quando(veio[0].dia)}, às ${relogio(veio[0].ini)}`);
-    } else if (veio.length) avisar(`${veio.length} horários novos pela página`);
+    anunciaNovos(antes, nova);
   } catch (e) {
     if (e instanceof Falha && e.codigo === 401) sessaoAcabou();
   }
@@ -156,9 +166,11 @@ export const acoes = {
   abrir() {
     if (abriu) return;
     abriu = true;
+    if (SO_VITRINE) return abreExemplo(vendoExemplo.get());
     setInterval(atualiza, 60_000);
     document.addEventListener('visibilitychange', atualiza);
-    if (vendoExemplo.get()) abreExemplo(); else void buscaConta();
+    const visto = vendoExemplo.get();
+    if (visto) abreExemplo(visto); else void buscaConta();
   },
   tentarDeNovo: buscaConta,
   atualizar: atualiza,
@@ -179,12 +191,12 @@ export const acoes = {
     avisar('Senha trocada');
   },
 
-  verExemplo(ramo?: RamoId) { vendoExemplo.set(true); abreExemplo(ramo); },
-  sairDoExemplo() { vendoExemplo.set(false); void buscaConta(); },
-  ramo: (ramo: RamoId) => troca({ ramo, base: exemplos[ramo] ?? gerarExemplo(ramo), aviso: undefined }),
+  /** Abre um negócio de exemplo. Sem dizer qual, vale o ramo da tela de entrar. */
+  verExemplo: (chave?: string) => abreExemplo(chave),
+  sairDoExemplo() { vendoExemplo.set(); void buscaConta(); },
   recomecar() {
     const antes = estado.base;
-    troca({ base: gerarExemplo(estado.ramo) });
+    troca({ base: gerarExemplo(estado.chave) });
     avisar('Exemplo recomeçado', async () => troca({ base: antes }));
   },
 
@@ -238,5 +250,6 @@ const ouvir = (f: () => void) => { ouvintes.add(f); return () => { ouvintes.dele
 /** Dentro do painel a base sempre existe: quem decide isso é o main.tsx. */
 export function useLoja() {
   const e = useSyncExternalStore(ouvir, () => estado);
-  return { modo: e.modo, ramoId: e.ramo, base: e.base!, aviso: e.aviso, motivo: e.motivo };
+  const ramo = ramoDe(e.chave);
+  return { modo: e.modo, chave: e.chave, ramo, ramoId: ramo.id, base: e.base!, aviso: e.aviso, motivo: e.motivo };
 }

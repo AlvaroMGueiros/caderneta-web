@@ -1,7 +1,6 @@
 import { Copy, ExternalLink, Plus } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { acoes, useLoja } from '../dados/loja';
-import { RAMOS } from '../dados/ramos';
 import type { Profissional, Servico } from '../dados/tipos';
 import { Campo, Capa, Erro, Gaveta, Salvar, Topo, useEnvio } from '../pecas';
 import { comissaoDe, contasDoMes, deReais, deRelogio, dinheiro, duracao, hoje, plural, relogio, SEMANA } from '../regras';
@@ -32,8 +31,8 @@ function FormServico({ s, aoFechar }: { s?: Servico; aoFechar: () => void }) {
 }
 
 export function Servicos() {
-  const { base, ramoId } = useLoja();
-  const p = RAMOS[ramoId].p;
+  const { base, ramo } = useLoja();
+  const p = ramo.p;
   const [edita, setEdita] = useState<Servico | 'novo'>();
   const c = contasDoMes(base, hoje().slice(0, 7));
   return (
@@ -100,14 +99,14 @@ export function Equipe() {
   const topo = Math.max(...linhas.map(l => l.v), 1);
   return (
     <>
-      <Topo titulo="Equipe" sub={base.profs.length ? `Neste mês, ${dinheiro(Math.round(c.comissoes))} em comissões` : 'Ninguém cadastrado ainda'}><button className="botao" onClick={() => setEdita('novo')}><Plus />Adicionar pessoa</button></Topo>
+      <Topo titulo="Equipe" sub={!base.profs.length ? 'Ninguém cadastrado ainda' : c.comissoes ? `Neste mês, ${dinheiro(Math.round(c.comissoes))} em comissões` : undefined}><button className="botao" onClick={() => setEdita('novo')}><Plus />Adicionar pessoa</button></Topo>
       <ul className="equipe">{linhas.map(({ x, n, v, com }) => (
         <li key={x.id} className="cartao">
           <div className="eq-topo"><div><h2>{x.nome}</h2><p>{x.papel}</p></div><button className="botao claro mini" onClick={() => setEdita(x)}>Editar</button></div>
           <strong className="grande">{dinheiro(v)}</strong><p>{plural(n, 'atendimento', 'atendimentos')} neste mês</p>
           <div className="trilho"><i style={{ width: `${(v / topo) * 100}%` }} /></div>
           <div className="eq-dias" role="img" aria-label={`Atende ${x.dias.map(d => SEMANA[d]).join(', ')}`}>{[1, 2, 3, 4, 5, 6, 0].map(d => <i key={d} className={x.dias.includes(d) ? 'sim' : ''}>{SEMANA[d]}</i>)}</div>
-          <p className="eq-com"><span>A receber, {Math.round(x.comissao * 100)}%</span><b>{dinheiro(Math.round(com))}</b></p>
+          {x.comissao > 0 && <p className="eq-com"><span>A receber, {Math.round(x.comissao * 100)}%</span><b>{dinheiro(Math.round(com))}</b></p>}
         </li>
       ))}</ul>
       {edita && <FormProf x={edita === 'novo' ? undefined : edita} aoFechar={() => setEdita(undefined)} />}

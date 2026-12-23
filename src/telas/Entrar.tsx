@@ -2,7 +2,7 @@ import { Eye, EyeOff } from 'lucide-react';
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { acoes, useLoja } from '../dados/loja';
 import { LISTA_RAMOS, RAMOS } from '../dados/ramos';
-import { Campo, Capa, Desenho, Erro, ir, Marca, useCor, useEnvio } from '../pecas';
+import { Campo, Capa, Desenho, Erro, ir, Logo, Marca, useCor, useEnvio } from '../pecas';
 import { duracao } from '../regras';
 
 function Senha({ rotulo, valor, aoMudar, nova = false }: { rotulo: string; valor: string; aoMudar: (v: string) => void; nova?: boolean }) {
@@ -19,7 +19,7 @@ function Porta({ titulo, sub, capa, children }: { titulo: string; sub?: ReactNod
   useEffect(() => { document.title = `${titulo} | Caderneta`; window.scrollTo(0, 0); }, [titulo]);
   return (
     <main className="porta">
-      <div className="porta-lado"><p className="porta-nome">Caderneta</p><div className="porta-meio"><h1>{titulo}</h1>{sub && <p className="porta-sub">{sub}</p>}{children}</div></div>
+      <div className="porta-lado"><Logo /><div className="porta-meio"><h1>{titulo}</h1>{sub && <p className="porta-sub">{sub}</p>}{children}</div></div>
       <Capa>{capa}</Capa>
     </main>
   );
@@ -32,7 +32,7 @@ export function Entrar() {
   const envio = useEnvio();
   const [email, setEmail] = useState('');
   const [senha, setSenha] = useState('');
-  useCor(ramoId);
+  useCor(RAMOS[ramoId]);
   function entrar(e: FormEvent) {
     e.preventDefault();
     if (!email.trim() || !senha) return envio.setErro('Escreva o e-mail e a senha.');
@@ -62,7 +62,7 @@ export function CriarConta() {
   const [email, setEmail] = useState('');
   const [senha, setSenha] = useState('');
   const r = RAMOS[ramo];
-  useCor(ramo);
+  useCor(r);
   function criar(e: FormEvent) {
     e.preventDefault();
     if (negocio.trim().length < 2) return envio.setErro('Escreva o nome do negócio.');
@@ -91,7 +91,7 @@ export function CriarConta() {
 
 export function SemServidor() {
   const { ramoId } = useLoja();
-  useCor(ramoId);
+  useCor(RAMOS[ramoId]);
   return (
     <Porta titulo="Sem conexão" sub="Não consegui falar com o servidor. Confira a internet e tente de novo. O que já foi salvo continua guardado." capa={<>
       <Desenho ramo={ramoId} />

@@ -1,14 +1,13 @@
 import { ArrowLeft, CalendarPlus, MessageCircle, Pencil, Search, UserPlus } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { acoes, useLoja } from '../dados/loja';
-import { RAMOS } from '../dados/ramos';
 import type { Cliente } from '../dados/tipos';
 import { Abas, Campo, Capa, Gaveta, ir, linkZap, Salvar, Sit, Topo, useEnvio, useMesa } from '../pecas';
 import { diaSemana, dinheiro, formataTel, fraseDoRitmo, hoje, maisComum, mensagemDeVolta, MESES, mudaMes, paraData, plural, primeiroNome, quando, relogio, resumir, SEMANA, semAcento, soDigitos } from '../regras';
 
 export function FormCliente({ cliente, aoFechar }: { cliente?: Cliente; aoFechar: () => void }) {
-  const { base, ramoId } = useLoja();
-  const p = RAMOS[ramoId].p;
+  const { base, ramo } = useLoja();
+  const p = ramo.p;
   const [nome, setNome] = useState(cliente?.nome ?? '');
   const [tel, setTel] = useState(cliente?.tel ?? '');
   const [extra, setExtra] = useState(cliente?.extra ?? '');
@@ -37,8 +36,8 @@ export function FormCliente({ cliente, aoFechar }: { cliente?: Cliente; aoFechar
 type Filtro = 'todos' | 'melhores' | 'sumidos' | 'uma';
 
 export function Clientes({ inicial }: { inicial?: string }) {
-  const { base, ramoId } = useLoja();
-  const p = RAMOS[ramoId].p;
+  const { base, ramo } = useLoja();
+  const p = ramo.p;
   const [filtro, setFiltro] = useState<Filtro>(inicial === 'sumidos' ? 'sumidos' : 'todos');
   const [q, setQ] = useState('');
   const [quantos, setQuantos] = useState(25);
@@ -86,9 +85,9 @@ export function Clientes({ inicial }: { inicial?: string }) {
 }
 
 export function Ficha({ id }: { id: string }) {
-  const { base, ramoId } = useLoja();
+  const { base, ramo } = useLoja();
   const { marcar, verHora } = useMesa();
-  const p = RAMOS[ramoId].p;
+  const p = ramo.p;
   const [edita, setEdita] = useState(false);
   const [tudo, setTudo] = useState(false);
   const cliente = base.clientes.find(c => c.id === id);

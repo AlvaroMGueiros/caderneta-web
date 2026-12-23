@@ -1,14 +1,13 @@
 import { useMemo, useState } from 'react';
 import { acoes, useLoja } from '../dados/loja';
-import { RAMOS } from '../dados/ramos';
 import type { Pagamento } from '../dados/tipos';
 import { Campo, Erro, Gaveta, ir, linkZap, Salvar, useEnvio, useMesa, type Rascunho } from '../pecas';
 import { diaSemana, dinheiro, duracao, formataTel, fraseDoRitmo, hoje, livres, minutoAgora, plural, primeiroNome, quando, relogio, resumir, semAcento, soDigitos, somaDias } from '../regras';
 
 /** Marcar um horário novo ou remarcar um que já existe. */
 export function FormHora({ rascunho, aoFechar }: { rascunho: Rascunho; aoFechar: () => void }) {
-  const { base, ramoId } = useLoja();
-  const p = RAMOS[ramoId].p;
+  const { base, ramo } = useLoja();
+  const p = ramo.p;
   const antiga = rascunho.id ? base.horas.find(h => h.id === rascunho.id) : undefined;
 
   const [clienteId, setCliente] = useState(rascunho.clienteId ?? antiga?.clienteId ?? '');
@@ -93,7 +92,7 @@ export function FormHora({ rascunho, aoFechar }: { rascunho: Rascunho; aoFechar:
 
 /** Um horário já marcado: chegada, conclusão, falta, remarcação. */
 export function VerHora({ id, aoFechar }: { id: string; aoFechar: () => void }) {
-  const { base, ramoId } = useLoja();
+  const { base, ramo } = useLoja();
   const { marcar } = useMesa();
   const [pagando, setPagando] = useState(false);
   const envio = useEnvio();
@@ -103,7 +102,7 @@ export function VerHora({ id, aoFechar }: { id: string; aoFechar: () => void }) 
   if (!h || !c || !r) return null;
   const s = base.servicos.find(x => x.id === h.servicoId);
   const prof = base.profs.find(x => x.id === h.profId);
-  const p = RAMOS[ramoId].p;
+  const p = ramo.p;
   const aberto = h.status === 'marcado' || h.status === 'chegou';
   const muda = (st: Parameters<typeof acoes.status>[1], pag?: Pagamento) => void envio.envia(async () => { await acoes.status(h.id, st, pag); aoFechar(); });
   const jaPodeFechar = h.dia <= hoje();

@@ -1,15 +1,13 @@
 import { Check, Plus } from 'lucide-react';
 import { useState } from 'react';
 import { acoes, useLoja } from '../dados/loja';
-import { RAMOS } from '../dados/ramos';
 import { Capa, Erro, Topo, useEnvio } from '../pecas';
 import { deReais, duracao, plural, relogio } from '../regras';
 import { CamposHorario, CamposProf, DURACOES, lerHorario, lerProf, type RascunhoProf } from './Negocio';
 
 /** Conta nova: sem serviço e sem equipe não dá pra marcar nada, então começa por aqui. */
 export function Comeco() {
-  const { base, ramoId } = useLoja();
-  const ramo = RAMOS[ramoId];
+  const { base, ramo } = useLoja();
   const [passo, setPasso] = useState(base.servicos.length ? 2 : 0);
   const passos = [
     { t: 'Horário', feito: `Das ${relogio(base.abre)} às ${relogio(base.fecha)}` },
@@ -46,10 +44,10 @@ function PassoHorario({ depois }: { depois: () => void }) {
 interface Linha { nome: string; min: number; preco: string }
 
 function PassoServicos({ depois }: { depois: () => void }) {
-  const { ramoId } = useLoja();
-  const p = RAMOS[ramoId].p;
+  const { ramo } = useLoja();
+  const p = ramo.p;
   const envio = useEnvio();
-  const [linhas, setLinhas] = useState<Linha[]>(() => RAMOS[ramoId].servicos.map(([nome, min]) => ({ nome, min, preco: '' })));
+  const [linhas, setLinhas] = useState<Linha[]>(() => ramo.servicos.map(([nome, min]) => ({ nome, min, preco: '' })));
   const muda = (i: number, m: Partial<Linha>) => { envio.setErro(''); setLinhas(linhas.map((l, k) => (k === i ? { ...l, ...m } : l))); };
   function salvar() {
     const cheias = linhas.filter(l => l.preco.trim());

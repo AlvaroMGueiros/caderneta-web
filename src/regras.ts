@@ -86,6 +86,33 @@ export function livres(base: Base, prof: Profissional, dia: string, min: number,
   return out;
 }
 
+/** Quem atende no dia e as vagas que a pessoa de fora pode pegar, com uma hora de antecedência. */
+export const vagasDoDia = (base: Base, dia: string, min: number, profId?: string) =>
+  base.profs.filter(p => (!profId || p.id === profId) && p.dias.includes(diaSemana(dia)))
+    .map(p => ({ p, v: livres(base, p, dia, min, dia === hoje() ? minutoAgora() + 60 : -1) }));
+
+/** O primeiro dia com lugar, de hoje até uma semana, e as vagas de meia hora dele em ordem. */
+export function proximasVagas(base: Base, dia = hoje(), agora = minutoAgora()) {
+  for (let n = 0; n < 8; n++) {
+    const d = somaDias(dia, n);
+    const vagas = base.profs.flatMap(p => livres(base, p, d, 30, n ? -1 : agora).map(ini => ({ ini, p }))).sort((a, b) => a.ini - b.ini);
+    if (vagas.length) return { dia: d, vagas };
+  }
+}
+
+/** Quanto de cada hora do expediente já está tomado, de 0 a 1, somando a equipe do dia. */
+export function movimento(base: Base, dia: string) {
+  const equipe = base.profs.filter(p => p.dias.includes(diaSemana(dia))).length || 1;
+  const doDia = base.horas.filter(h => h.dia === dia && ocupa(h));
+  const horas = [];
+  for (let m = base.abre; m < base.fecha; m += 60) {
+    const fim = Math.min(m + 60, base.fecha);
+    const tomado = doDia.reduce((s, h) => s + Math.max(0, Math.min(fim, h.ini + h.min) - Math.max(m, h.ini)), 0);
+    horas.push({ hora: m, cheio: Math.min(1, tomado / ((fim - m) * equipe)) });
+  }
+  return horas;
+}
+
 /** O expediente, esticado se já houver alguém marcado fora dele. */
 export function expediente(base: Base, doDia: Hora[]) {
   return {

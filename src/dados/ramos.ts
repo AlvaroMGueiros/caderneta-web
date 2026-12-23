@@ -1,5 +1,7 @@
 import type { RamoId } from './tipos';
 
+export type MarcaId = RamoId | 'dente' | 'maca';
+
 /** Tudo o que muda de um ramo pro outro: palavras, cores da capa e exemplos. */
 export interface Ramo {
   id: RamoId;
@@ -26,6 +28,12 @@ export interface Ramo {
   extras?: string[];
   gastos: [desc: string, dia: number, valor: number][];
   material: [desc: string, de: number, ate: number];
+  /** quando o desenho não é o do ramo */
+  marca?: MarcaId;
+  /** só no exemplo: expediente e tamanho da lista de clientes */
+  abre?: number;
+  fecha?: number;
+  gente?: number;
 }
 
 export const RAMOS: Record<RamoId, Ramo> = {
